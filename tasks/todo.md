@@ -1,6 +1,9 @@
 # App Review recovery — 2026-09-19
 
 ## CI-only real-model verification — 2026-09-20
+- [ ] Extend opt-in full-model XCTest to native Mac Catalyst using the production auto backend, pinned Catalyst library and unchanged answer checks.
+- [ ] Run changed hosted CI on the isolated branch; inspect xcresult, full file hash, backend logs and completed answers (not just workflow status).
+- [ ] Record exact native Catalyst verdict and remaining device/TestFlight/UI/resume blockers in the recovery report.
 - [x] Compare simulator CPU/Metal and pinned b8500 native CPU/Metal with identical file/prompts; inspect GGUF tokenizer/template metadata (35458861049; native Metal timeout retained).
 - [x] Fix measured simulator GPU selection cause and verify correct arithmetic plus Japanese output without relaxing assertions (c55a713, 35460934037; ordinary regression 35463074103).
 - [x] Read production download/load/inference, fixture script, and existing UI tests.

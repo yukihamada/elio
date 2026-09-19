@@ -6,9 +6,14 @@ on:
   workflow_dispatch:
     inputs:
       full_model:
-        description: 'CI simulator: real 1.26 GB download, load and local inference (no upload)'
+        description: 'CI only: real 1.26 GB download, load and local inference (no upload)'
         type: boolean
         default: false
+      model_platform:
+        description: 'Real-model execution target'
+        type: choice
+        options: [simulator, catalyst]
+        default: simulator
       upload:
         description: 'Upload verified builds to ASC (never submit for review)'
         type: boolean
@@ -80,7 +85,7 @@ jobs:
           xcodebuild -showsdks | grep -q "iphoneos" || { echo "ERROR: iOS SDK not available"; exit 1; }
 
       - name: Build missing llama Mac Catalyst slice
-        if: ${{ !inputs.full_model }}
+        if: ${{ !inputs.full_model || inputs.model_platform == 'catalyst' }}
         run: python3 scripts/build-llama-catalyst.py
 
       - name: Show Xcode version
@@ -160,9 +165,14 @@ jobs:
             xcrun xcresulttool get test-results summary --path TestResults.xcresult
           fi
 
-      - name: Real model simulator integration
+      - name: Real model integration
         if: inputs.full_model
-        run: python3 scripts/test-full-model-simulator.py
+        env:
+          MODEL_PLATFORM: ${{ inputs.model_platform || 'simulator' }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          python3 scripts/test-full-model-simulator.py --platform "$MODEL_PLATFORM" 2>&1 | tee build/full-model-run.log
 
       - name: Upload review verification evidence
         if: always()
@@ -173,6 +183,8 @@ jobs:
             TestResults.xcresult
             build/full-model-evidence.json
             build/full-model-environment.json
+            build/full-model-test-summary.json
+            build/full-model-run.log
             build/model-reference*
             build/mac-launch.log
             ~/Library/Logs/DiagnosticReports/ElioChat*

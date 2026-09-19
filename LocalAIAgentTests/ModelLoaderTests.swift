@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 import CryptoKit
+import Metal
 @testable import LocalAIAgent
 
 @MainActor
@@ -20,14 +21,14 @@ final class ModelLoaderTests: XCTestCase {
 
     // MARK: - Available Models Tests
 
-    /// Opt-in only: the workflow injects this flag into the simulator xctestrun.
+    /// Opt-in only: the workflow injects this flag into the hosted CI xctestrun.
     func testRealModelDownloadLoadAndInference() async throws {
-        #if targetEnvironment(simulator)
+        #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
         guard ProcessInfo.processInfo.environment["ELIO_CI_FULL_MODEL"] == "1" else {
             throw XCTSkip("Real 1.26 GB download is allowed only in the explicit CI job")
         }
         continueAfterFailure = false
-        executionTimeAllowance = 1200
+        executionTimeAllowance = 1800
         let model = try XCTUnwrap(modelLoader.getModelInfo("eliochat-1.7b-v3"))
         let expectedBytes: Int64 = 1_257_875_104
         let expectedSHA = "82652c12c33044a23e66f55fc8ecdb67bd05bb5a968b7a1f4134ee086ba5638a"
@@ -36,12 +37,22 @@ final class ModelLoaderTests: XCTestCase {
         var evidence: [String: Any] = [
             "model": model.id, "url": model.downloadURL,
             "expectedBytes": expectedBytes, "expectedSHA256": expectedSHA,
-            "environment": "iOS Simulator; production auto inference mode",
+            "inferenceMode": "production auto", "gpuLayers": InferenceMode.auto.gpuLayers,
             "physicalMemory": ProcessInfo.processInfo.physicalMemory,
             "os": ProcessInfo.processInfo.operatingSystemVersionString,
             "physicalDeviceVerified": false, "resumeVerified": false,
             "uiVerified": false, "testFlightBinaryVerified": false
         ]
+        #if targetEnvironment(macCatalyst)
+        evidence["environment"] = "Native Mac Catalyst; GitHub hosted virtual Mac"
+        #else
+        evidence["environment"] = "iOS Simulator"
+        #endif
+        if let device = MTLCreateSystemDefaultDevice() {
+            evidence["metalDevice"] = device.name
+            evidence["metalRecommendedWorkingSetBytes"] = device.recommendedMaxWorkingSetSize
+            evidence["metalUnifiedMemory"] = device.hasUnifiedMemory
+        }
         func checkpoint(_ stage: String) throws {
             evidence["stage"] = stage
             let data = try JSONSerialization.data(withJSONObject: evidence, options: [.prettyPrinted, .sortedKeys])
@@ -56,7 +67,7 @@ final class ModelLoaderTests: XCTestCase {
                 add(attachment)
             }
         }
-        XCTAssertFalse(modelLoader.isModelDownloaded(model.id), "Requires a fresh simulator, not a cached model")
+        XCTAssertFalse(modelLoader.isModelDownloaded(model.id), "Requires a fresh CI host, not a cached model")
         try checkpoint("download_started")
         let start = Date()
         var milestones: [[String: Any]] = []
@@ -95,6 +106,7 @@ final class ModelLoaderTests: XCTestCase {
         evidence["actualSHA256"] = sha
         try checkpoint("hash_computed")
         XCTAssertEqual(sha, expectedSHA)
+        #if targetEnvironment(simulator)
         XCTAssertEqual(InferenceMode.auto.gpuLayers, 0, "Simulator must use the verified CPU backend")
         // Diagnostic comparison: same simulator binary/model/tokenizer, CPU
         // layer allocation vs the unchanged production auto path below.
@@ -115,6 +127,7 @@ final class ModelLoaderTests: XCTestCase {
                 print("CPU_COMPARISON: \(answer)")
             }
         }
+        #endif
         let loadStart = Date()
         try checkpoint("load_started")
         let inference = try await modelLoader.loadModel(named: model.id)
@@ -172,7 +185,7 @@ final class ModelLoaderTests: XCTestCase {
         try checkpoint("passed")
         print("FULL_MODEL_RESULT: \(String(data: try Data(contentsOf: evidenceURL), encoding: .utf8)!)")
         #else
-        throw XCTSkip("CI iOS Simulator only")
+        throw XCTSkip("CI iOS Simulator or Mac Catalyst only")
         #endif
     }
 
