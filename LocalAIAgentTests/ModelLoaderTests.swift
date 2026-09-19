@@ -135,15 +135,23 @@ final class ModelLoaderTests: XCTestCase {
         evidence["loadSeconds"] = Date().timeIntervalSince(loadStart)
         XCTAssertTrue(inference.isLoaded)
         try checkpoint("load_completed")
-        let prompt = "<|im_start|>system\nAnswer briefly. /no_think<|im_end|>\n<|im_start|>user\nWhat is 2 + 2? Reply with the number only.<|im_end|>\n<|im_start|>assistant\n"
-        evidence["prompt"] = prompt
+        let question = "What is 2 + 2? Reply with the number only."
+        evidence["arithmeticMessage"] = question
+        evidence["promptPath"] = "generateWithMessages; precise settings; enableThinking=false"
+        var settings = ModelSettings.precise
+        settings.temperature = 0
+        settings.maxTokens = 64
         let generationStart = Date()
         var streamed = ""
         var callbacks = 0
         var firstTokenSeconds: Double?
         try checkpoint("inference_started")
-        let output = try await inference.generate(prompt: prompt, maxTokens: 64, temperature: 0,
-                                                  stopSequences: ["<|im_end|>"]) { token in
+        // Exercise the real chat formatter. A hand-built ChatML prompt without
+        // its no-thinking suffix produced an unterminated <think> answer on
+        // Catalyst (35476129048), unlike the application's precise preset.
+        let output = try await inference.generateWithMessages(
+            messages: [Message(role: .user, content: question)],
+            systemPrompt: "Answer briefly. /no_think", settings: settings) { token in
             if firstTokenSeconds == nil { firstTokenSeconds = Date().timeIntervalSince(generationStart) }
             streamed += token
             callbacks += 1
