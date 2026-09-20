@@ -1,9 +1,9 @@
 # App Review recovery — 2026-09-19
 
 ## CI-only real-model verification — 2026-09-20
-- [ ] Extend opt-in full-model XCTest to native Mac Catalyst using the production auto backend, pinned Catalyst library and unchanged answer checks.
-- [ ] Run changed hosted CI on the isolated branch; inspect xcresult, full file hash, backend logs and completed answers (not just workflow status).
-- [ ] Record exact native Catalyst verdict and remaining device/TestFlight/UI/resume blockers in the recovery report.
+- [x] Extend opt-in full-model XCTest to native Mac Catalyst using the production auto backend, pinned Catalyst library and unchanged answer checks (a0ade35; production formatter correction 23dd331).
+- [x] Run changed hosted CI on the isolated branch; inspect xcresult, full file hash, backend logs and completed answers (35477003248: 1 pass/0 fail/0 skip; Metal 29/29 offload).
+- [x] Record exact native Catalyst verdict and remaining device/TestFlight/UI/resume blockers in the recovery report (tasks/full-model-verification-20260920.md).
 - [x] Compare simulator CPU/Metal and pinned b8500 native CPU/Metal with identical file/prompts; inspect GGUF tokenizer/template metadata (35458861049; native Metal timeout retained).
 - [x] Fix measured simulator GPU selection cause and verify correct arithmetic plus Japanese output without relaxing assertions (c55a713, 35460934037; ordinary regression 35463074103).
 - [x] Read production download/load/inference, fixture script, and existing UI tests.
@@ -18,8 +18,8 @@
 - [x] Verify locally without model/framework downloads, then use Xcode 26 CI (run 35415431976 failed at existing AppIntents utterance validation).
 - [x] Commit/push isolated branch; fix the CI-discovered utterance error without restarting CI.
 - [x] Obtain permission for new corrected CI runs (2026-09-19 explicit continuation).
-- [ ] Complete binary HealthKit audit, full tests, and Mac Catalyst launch verification (run 35416255198).
-- [ ] Implement Xcode 26 upload-only delivery, upload verified iOS/macOS builds, and confirm ASC processing.
+- [x] Complete binary HealthKit audit, full tests, and Mac Catalyst launch verification (35430514474; regression 35463074103).
+- [x] Implement Xcode 26 upload-only delivery, upload verified iOS/macOS builds, and confirm ASC processing (both build58 VALID; recovery report).
 - [ ] Retrieve Apple's Mac crash attachment and verify the exact launch root cause.
 - [ ] Submit for review only after device-level verification of rejection fixes.
 

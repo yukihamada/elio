@@ -1,5 +1,78 @@
 # Real-model iOS simulator verification — 2026-09-20 JST
 
+## Latest: native Mac Catalyst full-model Metal inference verified
+
+Run https://github.com/yukihamada/elio/actions/runs/35477003248 — **SUCCESS**,
+commit `23dd331130761bcc1fc39864b028efe639e94359` on `fix/elio-review-20260919`.
+`te wait github --repo yukihamada/elio --run 35477003248 --timeout 3600`
+completed after 958 s. Independently reading the downloaded xcresult with
+`xcrun xcresulttool get test-results summary` confirms **1 passed / 0 failed /
+0 skipped** on arm64 Apple Virtual Machine 1, macOS 26.6.2 (25G83), Xcode 26.2.
+
+This is the real Catalyst Release app target (testability enabled, signing off),
+with a CI-only minimal SwiftUI entry point and unchanged production
+ModelLoader → CoreMLInference → LlamaInference. Catalyst llama source/build
+remains b8500; no production backend workaround was needed. The workflow now
+accepts `full_model=true model_platform=catalyst upload=false`.
+
+### Actual measurements
+
+| Measurement | Native Catalyst result |
+|---|---|
+| Network file | 1,257,875,104 bytes, SHA-256 `82652c12c33044a23e66f55fc8ecdb67bd05bb5a968b7a1f4134ee086ba5638a` |
+| Download | 21.429 s; 90% at 19.733 s → 100% at 21.428 s |
+| Load/context | 12.804 s |
+| Backend | production auto requests 40 GPU layers; llama logs **29/29 offloaded**, MTL0 KV 357 MiB, Q8_0, flash attention enabled |
+| GPU | Apple Paravirtual device, 5,010,800,640-byte recommended working set |
+| Arithmetic | 62.662 s; first stream callback 22.049 s; final answer exactly `4` |
+| Japanese, same loaded context | 50.068 s; `はい、日本の首都は東京です。` |
+
+Raw arithmetic output is **`I'll answer with the number 4.\n</think>\n\n4`**,
+not a clean raw `4`. The unchanged test validates the final portion after the
+thinking delimiter. This establishes completed local inference and factual
+answers, **not clean thinking-OFF output or UI rendering quality**.
+
+### Failed first run retained; test-path correction
+
+- https://github.com/yukihamada/elio/actions/runs/35476129048 (`a0ade35`)
+  failed **1 test, no skips**, not a timeout. Full download/hash passed
+  (124.751 s), load 13.688 s, inference finished in 48.590 s but returned
+  `<think>\n\n2 + 2 = 4`; `stage=validation_failed`. Japanese was not reached.
+- The arithmetic harness manually constructed ChatML without the production
+  no-thinking suffix. `LlamaInference.swift:802–813` includes `<think></think>`
+  for the precise preset; `CoreMLInference.swift:469–480` calls that formatter.
+  `23dd331` routes arithmetic through **generateWithMessages**, as Japanese
+  already did. The final-answer-equals-4 assertion was not relaxed, GPU policy
+  and inference source were not changed. The old manual-prompt result remains
+  a failed experiment, not a solved raw-template claim.
+- The old native llama-simple Metal 300 s timeouts remain failed reference
+  experiments. Their precise slowdown was not diagnosed; they are no longer
+  the sole native inference evidence. No unchanged workflow retry occurred.
+
+### Evidence and remaining hard blockers
+
+Local small evidence root:
+`/var/folders/sf/mj3cxbp93352t_5chc3wpjwc0000gn/T/sente/elio-catalyst-35477003248/`.
+`full-model-evidence.json:2–22,25–99` contains timings/hash/output;
+`full-model-test-summary.json:25–41` contains test verdict;
+`full-model-run.log:7998–8000,8212,8252,8298–8312` proves actual GPU offload and
+completed answers. Original xcresult is under `artifact/work/elio/elio/`.
+The successful artifact is only **380,537 compressed bytes**. The failed
+54 MB artifact was **not downloaded whole**: HTTP ranges retrieved only its
+JSON and run log into sibling `elio-catalyst-35476129048`. No weights locally.
+
+Still **unverified**: physical Apple GPU/iPhone behavior; signed/sandboxed
+TestFlight build58 binary; normal onboarding/chat UI and thinking-tag handling;
+interrupted full-download resume/background; fresh-install vs upgrade flow;
+comparison with Apple's original attached crash report. Devices unavailable,
+m5 unreachable. This hosted virtual Mac test cannot resolve those blockers.
+Build58 is reported VALID/attached for both platforms, not submitted; no new
+upload or review submission was performed. Test-only changes require no new
+shipping binary by themselves. Submission hold remains.
+
+The simulator results below remain historical verification of `c55a713`;
+the revised arithmetic harness has been run on Catalyst, not rerun on simulator.
+
 ## Final update: CPU/Metal isolation and verified simulator fix
 
 **Normal responses now verified**, commit `c55a7138033a471dec787f27d77877325be87ae7`.

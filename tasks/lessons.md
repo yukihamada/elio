@@ -1,6 +1,9 @@
 # Lessons Learned — elio
 
 ## App Review recovery (2026-09-19)
+- Native Catalyst full inference is verifiable on hosted macos-26 with the real b8500 Catalyst library: 35477003248 passed on Metal (29/29 layers), production download/hash/load and arithmetic/Japanese. This is a virtual Mac, unsigned minimal host, not physical GPU/TestFlight/UI evidence.
+- Test the production chat formatter: hand-built arithmetic ChatML omitted the precise preset's `<think></think>` suffix and failed native Catalyst strict answer validation (35476129048). Calling generateWithMessages passes the same final-answer assertion. Raw output can still include a closing thinking delimiter; do not claim clean UI output.
+- GitHub `--log-failed` may end mid-line and omit the actual failure; retain a CI tee log/xcresult summary. Large artifact evidence can be retrieved by explicit ZIP HTTP ranges (suffix Range was ignored; explicit byte offsets returned 206).
 - Hosted macos-26 iOS simulator exposes MTL0 with no simdgroup support and zero recommended GPU working set. Real 1.26GB model generated garbage on Metal but correct answers with the identical binary/prompt at 0 GPU layers (35458861049). Use CPU for simulator; do not generalize this to physical-device GPU failure. Fix c55a713 passes arithmetic/Japanese (35460934037).
 - A green comparison workflow can contain deliberately captured reference timeouts. Native Metal reference returncode124 is NOT a successful Mac inference test. Preserve per-experiment verdicts.
 - Xcode 26.2 rejects any AppShortcut phrase without exactly one `\(.applicationName)` token. A hard-coded `ElioChatに質問` prevented AppIntents metadata export (Actions run 35415431976); use the applicationName interpolation.
