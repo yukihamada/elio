@@ -732,13 +732,13 @@ final class ModelLoader: ObservableObject {
                 category: .recommended
             ),
             ModelInfo(
-                id: "gemma-3-4b",
-                name: "Gemma 3 4B",
-                description: "Google最新。長文対応（128K）・マルチタスク・要約・翻訳に強い。Pro推奨。",
-                descriptionEn: "Latest Google. Long context (128K), multi-task, summarization & translation. Pro recommended.",
-                size: "約2.5GB",
-                sizeBytes: 2_500_000_000,
-                downloadURL: "https://huggingface.co/unsloth/gemma-3-4b-it-GGUF/resolve/main/gemma-3-4b-it-Q4_K_M.gguf",
+                id: "gemma-4-e4b",
+                name: "Gemma 4 E4B",
+                description: "Google最新世代。長文対応（128K）・マルチモーダル・要約・翻訳に強い。Pro推奨。",
+                descriptionEn: "Latest Google gen. Long context (128K), multimodal, summarization & translation. Pro recommended.",
+                size: "約5GB",
+                sizeBytes: 5_000_000_000,
+                downloadURL: "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
                 config: ModelInfo.ModelConfigData(
                     maxContextLength: 131072,
                     vocabularySize: 262144,
@@ -1022,35 +1022,35 @@ final class ModelLoader: ObservableObject {
 
             // ==================== ENTERPRISE & SPECIALIZED ====================
             ModelInfo(
-                id: "granite-3.1-2b",
-                name: "Granite 3.1 2B",
-                description: "IBM製。低ハルシネーション。コード・長文処理に強い。",
-                descriptionEn: "By IBM. Low hallucination. Strong at code & long text.",
-                size: "約1.5GB",
-                sizeBytes: 1_500_000_000,
-                downloadURL: "https://huggingface.co/bartowski/granite-3.1-2b-instruct-GGUF/resolve/main/granite-3.1-2b-instruct-Q4_K_M.gguf",
+                id: "granite-4.1-3b",
+                name: "Granite 4.1 3B",
+                description: "IBM最新世代。低ハルシネーション。コード・長文処理に強い。",
+                descriptionEn: "Latest IBM gen. Low hallucination. Strong at code & long text.",
+                size: "約2.1GB",
+                sizeBytes: 2_100_000_000,
+                downloadURL: "https://huggingface.co/unsloth/granite-4.1-3b-GGUF/resolve/main/granite-4.1-3b-Q4_K_M.gguf",
                 config: ModelInfo.ModelConfigData(
                     maxContextLength: 131072,
-                    vocabularySize: 49152,
-                    eosTokenId: 0,
-                    bosTokenId: 0
+                    vocabularySize: 100352,
+                    eosTokenId: 100257,
+                    bosTokenId: 100257
                 ),
                 tier: .small,
                 category: .others
             ),
             ModelInfo(
-                id: "granite-3.1-8b",
-                name: "Granite 3.1 8B",
-                description: "IBM製。高性能版。長文・ビジネス文書向け。Pro Max推奨。",
-                descriptionEn: "By IBM. High performance. For long docs. Pro Max recommended.",
-                size: "約5GB",
-                sizeBytes: 5_000_000_000,
-                downloadURL: "https://huggingface.co/bartowski/granite-3.1-8b-instruct-GGUF/resolve/main/granite-3.1-8b-instruct-Q4_K_M.gguf",
+                id: "granite-4.1-8b",
+                name: "Granite 4.1 8B",
+                description: "IBM最新世代の高性能版。長文・ビジネス文書向け。Pro Max推奨。",
+                descriptionEn: "Latest IBM gen, high performance. For long docs. Pro Max recommended.",
+                size: "約5.4GB",
+                sizeBytes: 5_400_000_000,
+                downloadURL: "https://huggingface.co/unsloth/granite-4.1-8b-GGUF/resolve/main/granite-4.1-8b-Q4_K_M.gguf",
                 config: ModelInfo.ModelConfigData(
                     maxContextLength: 131072,
-                    vocabularySize: 49152,
-                    eosTokenId: 0,
-                    bosTokenId: 0
+                    vocabularySize: 100352,
+                    eosTokenId: 100257,
+                    bosTokenId: 100257
                 ),
                 tier: .xlarge,
                 category: .others
@@ -1073,15 +1073,15 @@ final class ModelLoader: ObservableObject {
                 category: .others
             ),
             ModelInfo(
-                id: "ministral-8b",
-                name: "Ministral 8B",
-                description: "Mistral社製エッジ特化。英語・多言語・長文生成・構造化応答（JSON等）が得意。Pro Max推奨。",
-                descriptionEn: "Mistral's edge model. Strong at English, multilingual, long-form & structured output (JSON). Pro Max.",
-                size: "約5GB",
-                sizeBytes: 5_000_000_000,
-                downloadURL: "https://huggingface.co/bartowski/Ministral-8B-Instruct-2410-GGUF/resolve/main/Ministral-8B-Instruct-2410-Q4_K_M.gguf",
+                id: "ministral-3-8b",
+                name: "Ministral 3 8B",
+                description: "Mistral最新エッジ特化。英語・多言語・長文生成・構造化応答（JSON等）が得意。Pro Max推奨。",
+                descriptionEn: "Latest Mistral edge model. Strong at English, multilingual, long-form & structured output (JSON). Pro Max.",
+                size: "約5.2GB",
+                sizeBytes: 5_200_000_000,
+                downloadURL: "https://huggingface.co/bartowski/mistralai_Ministral-3-8B-Instruct-2512-GGUF/resolve/main/mistralai_Ministral-3-8B-Instruct-2512-Q4_K_M.gguf",
                 config: ModelInfo.ModelConfigData(
-                    maxContextLength: 131072,
+                    maxContextLength: 262144,
                     vocabularySize: 131072,
                     eosTokenId: 2,
                     bosTokenId: 1
@@ -1162,16 +1162,16 @@ final class ModelLoader: ObservableObject {
 
             // ==================== LEGACY (旧世代モデル) ====================
             ModelInfo(
-                id: "gemma-2-2b",
-                name: "Gemma 2 2B",
-                description: "📦 旧世代。Gemma 3推奨。",
-                descriptionEn: "📦 Legacy. Gemma 3 recommended.",
-                size: "約1.6GB",
-                sizeBytes: 1_600_000_000,
-                downloadURL: "https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf",
+                id: "gemma-4-e2b",
+                name: "Gemma 4 E2B",
+                description: "Google最新世代の軽量モデル。高速起動・マルチモーダル。手軽な質問応答・翻訳向け。",
+                descriptionEn: "Latest Google gen, lightweight. Fast startup, multimodal. For quick Q&A & translation.",
+                size: "約3.1GB",
+                sizeBytes: 3_100_000_000,
+                downloadURL: "https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf",
                 config: ModelInfo.ModelConfigData(
-                    maxContextLength: 8192,
-                    vocabularySize: 256000,
+                    maxContextLength: 131072,
+                    vocabularySize: 262144,
                     eosTokenId: 1,
                     bosTokenId: 2
                 ),
