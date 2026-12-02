@@ -19,7 +19,7 @@ struct MarkdownContentView: View {
     let isUser: Bool
 
     var body: some View {
-        MarkdownView(text: content)
+        MarkdownView(content)
             .chatBubbleStyle(isUser: isUser)
             .textSelection(.enabled)
     }

@@ -2285,7 +2285,7 @@
 			repositoryURL = "https://github.com/LiYanan2004/MarkdownView.git";
 			requirement = {
 				kind = exactVersion;
-				version = 1.7.0;
+				version = 3.0.0;
 			};
 		};
 		MLX00001 /* XCRemoteSwiftPackageReference "mlx-swift-lm" */ = {
