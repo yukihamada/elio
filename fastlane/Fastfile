@@ -268,6 +268,15 @@ platform :ios do
         export_method: "app-store",
         destination: "generic/platform=iOS",
         sdk: "iphoneos",
+        # The app target ships as Automatic/"Apple Development" for local dev.
+        # Override at archive time so CI signs manually with the installed
+        # distribution profile instead of trying (and failing) automatic signing.
+        xcargs: [
+          "CODE_SIGN_STYLE=Manual",
+          "CODE_SIGN_IDENTITY=\"Apple Distribution\"",
+          "PROVISIONING_PROFILE_SPECIFIER=\"#{profile_uuid}\"",
+          "DEVELOPMENT_TEAM=5BV85JW8US"
+        ].join(" "),
         export_options: {
           signingStyle: "manual",
           provisioningProfiles: {
