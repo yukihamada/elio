@@ -52,14 +52,16 @@ jobs:
 
       - name: Run Unit Tests
         run: |
-          # Download llama.xcframework if missing
+          # Fetch the CI-only llama.xcframework (includes the iOS Simulator
+          # slice). The upstream ggml-org build lacks the simulator slice, which
+          # breaks 'xcodebuild test' on the simulator.
           if [ ! -d "Frameworks/llama.xcframework" ]; then
-            echo "Downloading llama.xcframework..."
-            curl -L -o /tmp/llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/b10472/llama-b10472-xcframework.zip"
-            unzip -q /tmp/llama.zip -d /tmp/llama
+            echo "Downloading llama.xcframework (CI release)..."
+            curl -sL -o /tmp/llama.xcframework.zip \
+              https://github.com/${{ github.repository }}/releases/download/ci-llama-xcframework/llama.xcframework.zip
             mkdir -p Frameworks
-            cp -R /tmp/llama/build-apple/llama.xcframework Frameworks/
-            rm -rf /tmp/llama /tmp/llama.zip
+            unzip -q /tmp/llama.xcframework.zip -d Frameworks
+            rm -f /tmp/llama.xcframework.zip
           fi
 
           # Pick an available iPhone simulator by UDID (robust to platform/Xcode
@@ -186,14 +188,16 @@ jobs:
 
       - name: Resolve packages
         run: |
-          # Download llama.xcframework if missing
+          # Fetch the CI-only llama.xcframework (includes the iOS Simulator
+          # slice). The upstream ggml-org build lacks the simulator slice, which
+          # breaks 'xcodebuild test' on the simulator.
           if [ ! -d "Frameworks/llama.xcframework" ]; then
-            echo "Downloading llama.xcframework..."
-            curl -L -o /tmp/llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/b10472/llama-b10472-xcframework.zip"
-            unzip -q /tmp/llama.zip -d /tmp/llama
+            echo "Downloading llama.xcframework (CI release)..."
+            curl -sL -o /tmp/llama.xcframework.zip \
+              https://github.com/${{ github.repository }}/releases/download/ci-llama-xcframework/llama.xcframework.zip
             mkdir -p Frameworks
-            cp -R /tmp/llama/build-apple/llama.xcframework Frameworks/
-            rm -rf /tmp/llama /tmp/llama.zip
+            unzip -q /tmp/llama.xcframework.zip -d Frameworks
+            rm -f /tmp/llama.xcframework.zip
           fi
 
           xcodebuild -resolvePackageDependencies \
