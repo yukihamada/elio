@@ -217,8 +217,10 @@ platform :ios do
 
   desc "Deploy to App Store"
   lane :release do
-    # Fetch and install provisioning profiles
-    match(type: "appstore")
+    # CI installs the distribution certificate and provisioning profile via
+    # scripts/install-certificates.sh. Only fall back to `match` when running
+    # locally without CI-provided credentials (SKIP_MATCH unset).
+    match(type: "appstore") unless ENV["SKIP_MATCH"] == "true"
 
     # Download llama.xcframework if missing
     unless File.directory?("Frameworks/llama.xcframework")
@@ -239,23 +241,42 @@ platform :ios do
       in_house: false
     )
 
-    # Build the app with automatic signing
-    build_app(
-      project: "ElioChat.xcodeproj",
-      scheme: "ElioChat",
-      configuration: "Release",
-      export_method: "app-store",
-      destination: "generic/platform=iOS",
-      sdk: "iphoneos",
-      export_options: {
-        signingStyle: "manual",
-        provisioningProfiles: {
-          "love.elio.app" => "match AppStore love.elio.app"
+    # Build the app. In CI the certificate/profile are installed by
+    # scripts/install-certificates.sh, so use automatic signing driven by the
+    # ASC API key. Locally, keep the match-based manual profile mapping.
+    if ENV["SKIP_MATCH"] == "true"
+      build_app(
+        project: "ElioChat.xcodeproj",
+        scheme: "ElioChat",
+        configuration: "Release",
+        export_method: "app-store",
+        destination: "generic/platform=iOS",
+        sdk: "iphoneos",
+        export_options: {
+          signingStyle: "automatic",
+          teamID: "5BV85JW8US"
         },
-        teamID: "5BV85JW8US"
-      },
-      verbose: true
-    )
+        xcargs: "-allowProvisioningUpdates",
+        verbose: true
+      )
+    else
+      build_app(
+        project: "ElioChat.xcodeproj",
+        scheme: "ElioChat",
+        configuration: "Release",
+        export_method: "app-store",
+        destination: "generic/platform=iOS",
+        sdk: "iphoneos",
+        export_options: {
+          signingStyle: "manual",
+          provisioningProfiles: {
+            "love.elio.app" => "match AppStore love.elio.app"
+          },
+          teamID: "5BV85JW8US"
+        },
+        verbose: true
+      )
+    end
 
     # Upload to App Store Connect with metadata
     upload_to_app_store(
