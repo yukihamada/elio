@@ -60,6 +60,13 @@ if [ -n "${PROVISIONING_PROFILE_BASE64:-}" ]; then
 
     rm -f "$PROFILE_PATH"
     echo "Provisioning profile installed: ${UUID}"
+
+    # Expose the profile UUID to later steps so the release lane can use manual
+    # signing with the installed distribution profile (automatic signing needs
+    # an Xcode account, which CI runners don't have).
+    if [ -n "${GITHUB_ENV:-}" ]; then
+        echo "PROVISIONING_PROFILE_UUID=${UUID}" >> "$GITHUB_ENV"
+    fi
 else
     echo "Warning: PROVISIONING_PROFILE_BASE64 not set, skipping provisioning profile installation"
 fi
