@@ -254,9 +254,13 @@ platform :ios do
     UI.message("Using build number #{next_build}")
 
     # Build the app. In CI the certificate/profile are installed by
-    # scripts/install-certificates.sh, so use automatic signing driven by the
-    # ASC API key. Locally, keep the match-based manual profile mapping.
+    # scripts/install-certificates.sh, so sign manually with that installed
+    # distribution profile (referenced by UUID). Automatic signing needs a
+    # signed-in Xcode account, which CI runners don't have ("No Accounts").
+    # Locally, keep the match-based manual profile mapping.
     if ENV["SKIP_MATCH"] == "true"
+      profile_uuid = ENV["PROVISIONING_PROFILE_UUID"]
+      raise "PROVISIONING_PROFILE_UUID not set; install-certificates.sh must run first" if profile_uuid.nil? || profile_uuid.empty?
       build_app(
         project: "ElioChat.xcodeproj",
         scheme: "ElioChat",
@@ -265,10 +269,12 @@ platform :ios do
         destination: "generic/platform=iOS",
         sdk: "iphoneos",
         export_options: {
-          signingStyle: "automatic",
+          signingStyle: "manual",
+          provisioningProfiles: {
+            "love.elio.app" => profile_uuid
+          },
           teamID: "5BV85JW8US"
         },
-        xcargs: "-allowProvisioningUpdates",
         verbose: true
       )
     else
