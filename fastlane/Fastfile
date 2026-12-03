@@ -253,14 +253,15 @@ platform :ios do
     increment_build_number(build_number: next_build, xcodeproj: "ElioChat.xcodeproj")
     UI.message("Using build number #{next_build}")
 
-    # Build the app. In CI the certificate/profile are installed by
-    # scripts/install-certificates.sh, so sign manually with that installed
-    # distribution profile (referenced by UUID). Automatic signing needs a
-    # signed-in Xcode account, which CI runners don't have ("No Accounts").
+    # Build the app. In CI, sign automatically via the ASC API key so Xcode mints
+    # a fresh distribution certificate/profile. The certificate in
+    # CERTIFICATE_BASE64 may be expired/revoked, so manual signing with it fails
+    # ("Signing certificate is invalid"). -allowProvisioningUpdates +
+    # -authenticationKeyPath lets xcodebuild create valid signing assets itself.
     # Locally, keep the match-based manual profile mapping.
     if ENV["SKIP_MATCH"] == "true"
-      profile_uuid = ENV["PROVISIONING_PROFILE_UUID"]
-      raise "PROVISIONING_PROFILE_UUID not set; install-certificates.sh must run first" if profile_uuid.nil? || profile_uuid.empty?
+      auth_key_path = ENV["AUTH_KEY_PATH"]
+      raise "AUTH_KEY_PATH not set; the API key .p8 must be written first" if auth_key_path.nil? || auth_key_path.empty?
       build_app(
         project: "ElioChat.xcodeproj",
         scheme: "ElioChat",
@@ -268,22 +269,16 @@ platform :ios do
         export_method: "app-store",
         destination: "generic/platform=iOS",
         sdk: "iphoneos",
-        # The app target ships as Automatic/"Apple Development" for local dev.
-        # Override at archive time so CI signs manually with the installed
-        # distribution profile instead of trying (and failing) automatic signing.
-        xcargs: [
-          "CODE_SIGN_STYLE=Manual",
-          "CODE_SIGN_IDENTITY=\"Apple Distribution\"",
-          "PROVISIONING_PROFILE_SPECIFIER=\"#{profile_uuid}\"",
-          "DEVELOPMENT_TEAM=5BV85JW8US"
-        ].join(" "),
         export_options: {
-          signingStyle: "manual",
-          provisioningProfiles: {
-            "love.elio.app" => profile_uuid
-          },
+          signingStyle: "automatic",
           teamID: "5BV85JW8US"
         },
+        xcargs: [
+          "-allowProvisioningUpdates",
+          "-authenticationKeyPath \"#{auth_key_path}\"",
+          "-authenticationKeyID \"#{ENV['APP_STORE_CONNECT_API_KEY_ID']}\"",
+          "-authenticationKeyIssuerID \"#{ENV['APP_STORE_CONNECT_ISSUER_ID']}\""
+        ].join(" "),
         verbose: true
       )
     else

@@ -178,6 +178,22 @@ jobs:
           python3 -c "import json;d=json.load(open('./fastlane/api_key.json'));assert d['key_id'] and d['issuer_id'] and d['key'].startswith('-----BEGIN'), 'invalid api_key.json'"
           echo "api_key.json written"
 
+          # Also materialise the raw .p8 so xcodebuild can do automatic signing
+          # via the ASC API key (-authenticationKeyPath), letting Xcode mint a
+          # fresh distribution certificate/profile instead of relying on the
+          # possibly-expired certificate in CERTIFICATE_BASE64.
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open('./fastlane/api_key.json'))
+          path = f"./fastlane/AuthKey_{d['key_id']}.p8"
+          with open(path, 'w') as f:
+              f.write(d['key'])
+          os.chmod(path, 0o600)
+          print(path)
+          PY
+          KEY_ID=$(python3 -c "import json;print(json.load(open('./fastlane/api_key.json'))['key_id'])")
+          echo "AUTH_KEY_PATH=$(pwd)/fastlane/AuthKey_${KEY_ID}.p8" >> "$GITHUB_ENV"
+
       - name: Install certificates
         env:
           CERTIFICATE_BASE64: ${{ secrets.CERTIFICATE_BASE64 }}
