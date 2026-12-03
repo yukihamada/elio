@@ -87,8 +87,13 @@ jobs:
 
       - name: Run Tests
         run: |
-          # Get first available iPhone simulator
-          SIMULATOR=$(xcrun simctl list devices available | grep "iPhone" | head -1 | sed 's/.*(\([^)]*\)).*/\1/')
+          # Get first available iPhone simulator UDID (first parenthesised UUID)
+          SIMULATOR=$(xcrun simctl list devices available | grep "iPhone" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)
+          if [ -z "$SIMULATOR" ]; then
+            echo "No iPhone simulator found; listing available devices:"
+            xcrun simctl list devices available
+            exit 1
+          fi
           echo "Using simulator: $SIMULATOR"
 
           xcodebuild test \
