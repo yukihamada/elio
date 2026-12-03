@@ -195,6 +195,12 @@ jobs:
           echo "AUTH_KEY_PATH=$(pwd)/fastlane/AuthKey_${KEY_ID}.p8" >> "$GITHUB_ENV"
 
       - name: Install certificates
+        # The distribution certificate in CERTIFICATE_BASE64 is revoked/expired,
+        # so importing it makes exportArchive pick it and fail with "Signing
+        # certificate is invalid". Signing is done automatically via the ASC API
+        # key instead (xcodebuild mints a fresh cert/profile), so skip importing
+        # the dead certificate entirely.
+        if: ${{ false }}
         env:
           CERTIFICATE_BASE64: ${{ secrets.CERTIFICATE_BASE64 }}
           CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
