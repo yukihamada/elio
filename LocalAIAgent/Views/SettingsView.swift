@@ -8,6 +8,9 @@ struct SettingsView: View {
     @StateObject private var languageManager = LanguageManager.shared
     @Environment(\.dismiss) private var dismiss
     @State private var loadingModelId: String?
+    @State private var pendingDownload: ModelLoader.ModelInfo?
+    @State private var showDownloadConfirmation = false
+    @State private var modelError: String?
     @State private var showMoreModels = false
     @State private var showLanguageChangeAlert = false
     @State private var showingPromptEditor = false
@@ -23,20 +26,9 @@ struct SettingsView: View {
     @StateObject private var subscriptionManager = SubscriptionManager.shared
     @State private var showParentalAuth = false
 
-    // Models grouped by category (ElioChat always first)
+    // Apply the same device recommendation used by onboarding.
     private func modelsForCategory(_ category: ModelCategory) -> [ModelLoader.ModelInfo] {
-        modelLoader.availableModels
-            .filter { model in
-                model.category == category && (category == .recommended || !model.isTooHeavy(for: modelLoader.deviceTier))
-            }
-            .sorted { model1, model2 in
-                // ElioChat models come first
-                let isElio1 = model1.id.lowercased().contains("eliochat")
-                let isElio2 = model2.id.lowercased().contains("eliochat")
-                if isElio1 && !isElio2 { return true }
-                if !isElio1 && isElio2 { return false }
-                return false // Keep original order for non-ElioChat models
-            }
+        modelLoader.getModels(in: category, for: modelLoader.deviceTier)
     }
 
     // Categories to show (excluding empty ones)
@@ -142,6 +134,36 @@ struct SettingsView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
             .navigationTitle(String(localized: "settings.title"))
+            .alert(String(localized: "model.download.confirm.title"), isPresented: $showDownloadConfirmation) {
+                Button(String(localized: "common.cancel"), role: .cancel) { pendingDownload = nil }
+                Button(String(localized: "model.action.download")) {
+                    guard let model = pendingDownload else { return }
+                    pendingDownload = nil
+                    if model.isMLX {
+                        loadLocalModel(model)
+                    } else {
+                        Task {
+                            do {
+                                try await modelLoader.downloadModel(model)
+                            } catch {
+                                modelError = error.localizedDescription
+                            }
+                        }
+                    }
+                }
+            } message: {
+                if let model = pendingDownload {
+                    Text(String(format: String(localized: model.isMLX ? "model.download.confirm.mlx" : "model.download.confirm.message"), model.name, ModelLoader.formatSize(model.sizeBytes)))
+                }
+            }
+            .alert(String(localized: "model.operation.error"), isPresented: Binding(
+                get: { modelError != nil },
+                set: { if !$0 { modelError = nil } }
+            )) {
+                Button(String(localized: "common.ok")) { modelError = nil }
+            } message: {
+                Text(modelError ?? "")
+            }
             #if !targetEnvironment(macCatalyst)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -277,7 +299,8 @@ struct SettingsView: View {
                     .font(.system(size: 11))
                 Text(modelLoader.deviceTier.displayName)
                 Text("•")
-                Text("推奨: \(modelLoader.deviceTier.recommendedModelSize)")
+                Text(String(format: String(localized: "settings.model.recommended"), modelLoader.getRecommendedTextModel(for: modelLoader.deviceTier)?.name ?? modelLoader.deviceTier.recommendedModelSize))
+                    .accessibilityIdentifier("localModelRecommendation")
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
@@ -379,36 +402,51 @@ struct SettingsView: View {
         SettingsModelCard(
             model: model,
             isDownloaded: modelLoader.isModelDownloaded(model.id),
-            isLoaded: appState.currentModelName == model.name,
-            isRecommended: model.isRecommended(for: modelLoader.deviceTier),
+            isLoaded: appState.isModelLoaded && appState.currentModelId == model.id,
+            isRecommended: modelLoader.getRecommendedTextModel(for: modelLoader.deviceTier)?.id == model.id,
             isTooHeavy: false, // Already filtered out
             downloadProgress: modelLoader.downloadProgress[model.id],
             loadingProgress: loadingModelId == model.id ? appState.loadingProgress : nil,
             onDownload: {
-                Task {
-                    try? await modelLoader.downloadModel(model)
-                }
+                pendingDownload = model
+                showDownloadConfirmation = true
             },
             onLoad: {
-                loadingModelId = model.id
-                Task {
-                    do {
-                        try await appState.loadModel(named: model.id)
-                        loadingModelId = nil
-                        dismiss()
-                    } catch {
-                        loadingModelId = nil
-                        print("Failed to load model: \(error)")
-                    }
+                if model.isMLX {
+                    // Hub loading can download weights even though isModelDownloaded returns true.
+                    pendingDownload = model
+                    showDownloadConfirmation = true
+                } else {
+                    loadLocalModel(model)
                 }
             },
             onDelete: {
                 if appState.currentModelName == model.name {
                     appState.unloadModel()
                 }
-                try? modelLoader.deleteModel(model.id)
+                do {
+                    try modelLoader.deleteModel(model.id)
+                } catch {
+                    modelError = error.localizedDescription
+                }
             }
         )
+        .disabled(loadingModelId != nil || appState.isGenerating)
+    }
+
+    private func loadLocalModel(_ model: ModelLoader.ModelInfo) {
+        guard loadingModelId == nil, !appState.isGenerating else { return }
+        loadingModelId = model.id
+        ChatModeManager.shared.setMode(.local)
+        Task {
+            defer { loadingModelId = nil }
+            do {
+                try await appState.loadModel(named: model.id)
+                dismiss()
+            } catch {
+                modelError = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - chatweb.ai Mode Section
@@ -987,16 +1025,19 @@ struct SettingsView: View {
     @State private var showingAPIKeyInput: APIKeyProvider?
     @State private var apiKeyInput = ""
     @State private var showingModelSelector: CloudProvider?
+    @State private var apiKeyError: String?
+    @State private var confirmingAPIKeyDeletion = false
+    @State private var selectedModels: [String: String] = [:]
 
     private var apiKeysSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ModernSectionHeader(title: "API Keys", icon: "key.fill", gradient: [.blue, .cyan])
+            ModernSectionHeader(title: String(localized: "connection_settings.title"), icon: "key.fill", gradient: [.blue, .cyan])
 
             // Section description
             VStack(alignment: .leading, spacing: 8) {
-                Text("自分のAPIキーで高性能AIを利用")
+                Text(String(localized: "connection_settings.subtitle"))
                     .font(.subheadline.bold())
-                Text("Fast/Geniusモードで、プロバイダーの料金のみで利用可能。Elioトークン消費を抑えられます。")
+                Text(String(localized: "connection_settings.detail"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -1008,8 +1049,7 @@ struct SettingsView: View {
                         apiKeyRow(for: provider)
 
                         // Model selector button (only for providers with models)
-                        if let cloudProvider = provider.toCloudProvider(),
-                           KeychainManager.shared.hasAPIKey(for: provider) {
+                        if let cloudProvider = provider.toCloudProvider() {
                             Divider()
                                 .padding(.leading, 56)
 
@@ -1021,7 +1061,7 @@ struct SettingsView: View {
                                         .frame(width: 28)
 
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text("モデル選択")
+                                        Text(String(localized: "connection_settings.model"))
                                             .font(.system(size: 15))
                                             .foregroundStyle(.primary)
 
@@ -1063,7 +1103,7 @@ struct SettingsView: View {
                 Link(destination: helpURL) {
                     HStack {
                         Image(systemName: "questionmark.circle")
-                        Text("APIキーの取得方法")
+                        Text(String(localized: "connection_settings.help"))
                         Spacer()
                         Image(systemName: "arrow.up.right.square")
                     }
@@ -1073,7 +1113,11 @@ struct SettingsView: View {
                 }
             }
         }
-        .sheet(item: $showingAPIKeyInput) { provider in
+        .sheet(item: $showingAPIKeyInput, onDismiss: {
+            apiKeyInput = ""
+            apiKeyError = nil
+            confirmingAPIKeyDeletion = false
+        }) { provider in
             apiKeyInputSheet(for: provider)
         }
         .sheet(item: $showingModelSelector) { cloudProvider in
@@ -1089,7 +1133,7 @@ struct SettingsView: View {
 
     private func currentModelId(for provider: CloudProvider) -> String {
         let key = "selected_model_\(provider.rawValue)"
-        return UserDefaults.standard.string(forKey: key) ?? provider.defaultModel
+        return selectedModels[provider.rawValue] ?? UserDefaults.standard.string(forKey: key) ?? provider.defaultModel
     }
 
     private func currentModelName(for provider: CloudProvider) -> String {
@@ -1101,10 +1145,15 @@ struct SettingsView: View {
     private func saveModel(_ modelId: String, for provider: CloudProvider) {
         let key = "selected_model_\(provider.rawValue)"
         UserDefaults.standard.set(modelId, forKey: key)
+        selectedModels[provider.rawValue] = modelId
     }
 
     private func apiKeyRow(for provider: APIKeyProvider) -> some View {
-        Button(action: { showingAPIKeyInput = provider }) {
+        Button(action: {
+            apiKeyInput = ""
+            apiKeyError = nil
+            showingAPIKeyInput = provider
+        }) {
             HStack(spacing: 12) {
                 // Icon
                 Image(systemName: "key.fill")
@@ -1117,7 +1166,7 @@ struct SettingsView: View {
                         .font(.system(size: 15))
                         .foregroundStyle(.primary)
 
-                    Text(provider.description)
+                    Text(String(localized: "connection_settings.keychain"))
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -1129,7 +1178,7 @@ struct SettingsView: View {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark.circle.fill")
                             .foregroundStyle(.green)
-                        Text("設定済み")
+                        Text(String(localized: "connection_settings.configured"))
                             .font(.caption)
                             .foregroundStyle(.green)
                     }
@@ -1157,7 +1206,7 @@ struct SettingsView: View {
                     Text(provider.displayName)
                         .font(.title2.bold())
 
-                    Text(provider.description)
+                    Text(String(localized: "connection_settings.keychain"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -1166,7 +1215,7 @@ struct SettingsView: View {
 
                 // Input
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("API Key")
+                    Text(String(localized: "connection_settings.key"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
 
@@ -1175,9 +1224,8 @@ struct SettingsView: View {
                             Text("••••••••••••••••••••")
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Button("削除") {
-                                try? KeychainManager.shared.deleteAPIKey(for: provider)
-                                showingAPIKeyInput = nil
+                            Button(String(localized: "connection_settings.delete")) {
+                                confirmingAPIKeyDeletion = true
                             }
                             .foregroundStyle(.red)
                         }
@@ -1187,7 +1235,7 @@ struct SettingsView: View {
                                 .fill(Color(.tertiarySystemBackground))
                         )
                     } else {
-                        TextField(provider.placeholder, text: $apiKeyInput)
+                        SecureField(provider.placeholder, text: $apiKeyInput)
                             .textFieldStyle(.plain)
                             .font(.system(.body, design: .monospaced))
                             .padding()
@@ -1205,7 +1253,7 @@ struct SettingsView: View {
                     Link(destination: url) {
                         HStack(spacing: 8) {
                             Image(systemName: "link")
-                            Text("API Keyを取得")
+                            Text(String(localized: "connection_settings.get_key"))
                             Image(systemName: "arrow.up.right.square")
                         }
                         .font(.subheadline)
@@ -1215,34 +1263,56 @@ struct SettingsView: View {
 
                 Spacer()
 
+                if let apiKeyError {
+                    Text(apiKeyError)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                        .accessibilityIdentifier("apiKeyError")
+                }
+
                 // Save button
                 if !KeychainManager.shared.hasAPIKey(for: provider) {
                     Button(action: {
-                        try? KeychainManager.shared.setAPIKey(apiKeyInput, for: provider)
-                        apiKeyInput = ""
-                        showingAPIKeyInput = nil
+                        do {
+                            try KeychainManager.shared.setAPIKey(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines), for: provider)
+                            apiKeyInput = ""
+                            showingAPIKeyInput = nil
+                        } catch {
+                            apiKeyError = String(localized: "connection_settings.save_error")
+                        }
                     }) {
-                        Text("保存")
+                        Text(String(localized: "connection_settings.save"))
                             .font(.headline)
                             .foregroundStyle(.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 16)
                             .background(
                                 RoundedRectangle(cornerRadius: 14)
-                                    .fill(apiKeyInput.isEmpty ? Color.gray : Color.blue)
+                                    .fill(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : Color.blue)
                             )
                     }
-                    .disabled(apiKeyInput.isEmpty)
+                    .disabled(apiKeyInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .padding()
-            .navigationTitle("API Key")
+            .navigationTitle(String(localized: "connection_settings.key"))
+            .confirmationDialog(String(localized: "connection_settings.delete_confirm"), isPresented: $confirmingAPIKeyDeletion, titleVisibility: .visible) {
+                Button(String(localized: "connection_settings.delete"), role: .destructive) {
+                    do {
+                        try KeychainManager.shared.deleteAPIKey(for: provider)
+                        apiKeyInput = ""
+                        showingAPIKeyInput = nil
+                    } catch {
+                        apiKeyError = String(localized: "connection_settings.delete_error")
+                    }
+                }
+            }
             #if !targetEnvironment(macCatalyst)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") {
+                    Button(String(localized: "common.close")) {
                         apiKeyInput = ""
                         showingAPIKeyInput = nil
                     }
@@ -2382,15 +2452,19 @@ struct SettingsModelCard: View {
                         // Status badge (only one shown)
                         if isLoaded {
                             StatusBadge(text: String(localized: "model.status.in.use"), color: .green)
+                        } else if model.isMLX {
+                            StatusBadge(text: String(localized: "model.status.on_demand"), color: .secondary)
                         } else if isDownloaded {
                             StatusBadge(text: String(localized: "model.downloaded"), color: .blue)
+                        } else if isRecommended {
+                            StatusBadge(text: String(localized: "model.status.recommended"), color: .orange)
                         }
 
                         Spacer(minLength: 0)
                     }
 
                     // Description
-                    Text(model.description)
+                    Text(LanguageManager.shared.isJapanese ? model.description : model.descriptionEn)
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
@@ -2497,7 +2571,7 @@ struct SettingsModelCard: View {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.down.circle.fill")
                             .font(.system(size: 14))
-                        Text(model.size)
+                        Text(ModelLoader.formatSize(model.sizeBytes))
                     }
                     .font(.system(size: 12, weight: .medium))
                     .padding(.horizontal, 10)
@@ -2506,6 +2580,7 @@ struct SettingsModelCard: View {
                     .foregroundStyle(.primary)
                     .clipShape(Capsule())
                 }
+                .accessibilityIdentifier("downloadModel-\(model.id)")
 
                 // Recommended device badge
                 HStack(spacing: 2) {

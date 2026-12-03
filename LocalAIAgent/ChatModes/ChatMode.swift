@@ -161,11 +161,11 @@ enum CloudProvider: String, CaseIterable, Codable, Identifiable {
 
     var displayName: String {
         switch self {
-        case .openai: return "Cloud AI"
-        case .anthropic: return "Anthropic (Claude 3.5)"
-        case .google: return "Google (Gemini 1.5)"
-        case .openrouter: return "OpenRouter (200+ models)"
-        case .teai: return "teai.io (300+ models)"
+        case .openai: return "OpenAI"
+        case .anthropic: return "Anthropic"
+        case .google: return "Google"
+        case .openrouter: return "OpenRouter"
+        case .teai: return "teai.io"
         }
     }
 

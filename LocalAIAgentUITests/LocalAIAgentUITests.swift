@@ -15,6 +15,38 @@ final class LocalAIAgentUITests: XCTestCase {
 
     // MARK: - Screenshot Helper
 
+    @MainActor
+    func testModelSwitcherEnglish() throws {
+        try verifyModelSwitcher(language: "en", label: "Model and mode switcher", title: "Switch Model", close: "Close")
+    }
+
+    @MainActor
+    func testModelSwitcherJapanese() throws {
+        try verifyModelSwitcher(language: "ja", label: "モデルとモードの切り替え", title: "モデル切り替え", close: "閉じる")
+    }
+
+    @MainActor
+    private func verifyModelSwitcher(language: String, label: String, title: String, close: String) throws {
+        // No API keys, inference, model download or consent acceptance.
+        app.launchArguments = ["-SkipDownload", "-AppleLanguages", "(\(language))", "-AppleLocale", language == "ja" ? "ja_JP" : "en_US"]
+        app.launch()
+        let switcher = app.buttons[label]
+        XCTAssertTrue(switcher.waitForExistence(timeout: 20), app.debugDescription)
+        guard switcher.exists else { return }
+        switcher.tap()
+        let navigationBar = app.navigationBars[title]
+        XCTAssertTrue(navigationBar.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "OpenAI")).firstMatch.exists, app.debugDescription)
+        takeScreenshot(name: "ModelSwitcher-\(language)")
+        let closeButton = app.buttons[close].firstMatch
+        XCTAssertTrue(closeButton.exists)
+        closeButton.tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: navigationBar)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 5), .completed)
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5))
+        XCTAssertTrue(switcher.isHittable)
+    }
+
     func takeScreenshot(name: String) {
         sleep(1)
         let screenshot = XCUIScreen.main.screenshot()
@@ -22,6 +54,48 @@ final class LocalAIAgentUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testLocalModelDownloadConfirmationEnglish() throws {
+        try verifyLocalModelDownloadConfirmation(language: "en", title: "Download model?", cancel: "Cancel")
+    }
+
+    @MainActor
+    func testLocalModelDownloadConfirmationJapanese() throws {
+        try verifyLocalModelDownloadConfirmation(language: "ja", title: "モデルをダウンロードしますか？", cancel: "キャンセル")
+    }
+
+    @MainActor
+    private func verifyLocalModelDownloadConfirmation(language: String, title: String, cancel: String) throws {
+        // Cancel the real confirmation: never download weights or invoke inference.
+        app.launchArguments = ["-SkipDownload", "-chatwebModeEnabled", "NO", "-AppleLanguages", "(\(language))", "-AppleLocale", language == "ja" ? "ja_JP" : "en_US"]
+        app.launch()
+        let menu = app.buttons["chatOverflowMenu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20))
+        menu.tap()
+        app.buttons["chatSettings"].tap()
+        let recommendation = app.staticTexts["localModelRecommendation"]
+        XCTAssertTrue(recommendation.waitForExistence(timeout: 5))
+        XCTAssertTrue(recommendation.label.contains("Qwen3"))
+        let download = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "downloadModel-qwen3-")).firstMatch
+        for _ in 0..<4 {
+            if download.exists && download.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(download.exists && download.isHittable, app.debugDescription)
+        download.tap()
+        let alert = app.alerts[title]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(alert.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Qwen3")).firstMatch.exists)
+        takeScreenshot(name: "LocalModelConfirmation-\(language)")
+        alert.buttons[cancel].tap()
+        XCTAssertTrue(download.waitForExistence(timeout: 5))
+        XCTAssertFalse(alert.exists)
+        // Opening again proves cancellation leaves the download action available.
+        download.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons[cancel].tap()
     }
 
     // MARK: - Onboarding Flow Test (With Screenshots)

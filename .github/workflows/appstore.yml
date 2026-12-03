@@ -7,11 +7,6 @@ on:
         description: 'Version number (e.g., 1.2.0)'
         required: true
         type: string
-      skip_tests:
-        description: 'Skip tests before release'
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: appstore-release
@@ -21,7 +16,6 @@ jobs:
   test:
     name: Run Tests
     runs-on: macos-15
-    if: ${{ !inputs.skip_tests }}
 
     steps:
       - name: Checkout
@@ -68,7 +62,7 @@ jobs:
     name: Release to App Store
     runs-on: macos-15
     needs: [test]
-    if: always() && (needs.test.result == 'success' || needs.test.result == 'skipped')
+    if: ${{ success() && needs.test.result == 'success' }}
     environment: production
 
     steps:
@@ -113,16 +107,17 @@ jobs:
           APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
         run: |
           mkdir -p ./fastlane
-          python3 - "$APP_STORE_CONNECT_API_KEY" <<'PY' > ./fastlane/api_key.json
-          import json, sys
+          umask 077
+          python3 - <<'PY' > ./fastlane/api_key.json
+          import json, os
           print(json.dumps({
-              "key_id": __import__("os").environ["APP_STORE_CONNECT_API_KEY_ID"],
-              "issuer_id": __import__("os").environ["APP_STORE_CONNECT_ISSUER_ID"],
-              "key": sys.argv[1],
+              "key_id": os.environ["APP_STORE_CONNECT_API_KEY_ID"],
+              "issuer_id": os.environ["APP_STORE_CONNECT_ISSUER_ID"],
+              "key": os.environ["APP_STORE_CONNECT_API_KEY"],
               "in_house": False,
           }))
           PY
-          python3 -c "import json;d=json.load(open('./fastlane/api_key.json'));assert d['key_id'] and d['issuer_id'] and d['key'].startswith('-----BEGIN'), d"
+          python3 -c "import json;d=json.load(open('./fastlane/api_key.json'));assert d['key_id'] and d['issuer_id'] and d['key'].startswith('-----BEGIN'), 'invalid api_key.json'"
           echo "api_key.json written"
 
       - name: Install certificates
@@ -136,10 +131,24 @@ jobs:
           ./scripts/install-certificates.sh
 
       - name: Update version
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          # Update marketing version in project
-          sed -i '' "s/MARKETING_VERSION = .*/MARKETING_VERSION = ${{ inputs.version }};/" ElioChat.xcodeproj/project.pbxproj
-          echo "Updated version to ${{ inputs.version }}"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          version = os.environ["RELEASE_VERSION"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+              raise SystemExit("Version must contain three numeric components")
+          project = Path("ElioChat.xcodeproj/project.pbxproj")
+          source = project.read_text()
+          updated, count = re.subn(r"MARKETING_VERSION = [^;\n]+;",
+                                   f"MARKETING_VERSION = {version};", source)
+          if count == 0:
+              raise SystemExit("No marketing version settings found")
+          project.write_text(updated)
+          print(f"Updated {count} marketing version settings to {version}")
+          PY
 
       - name: Resolve packages
         run: |
@@ -178,9 +187,10 @@ jobs:
         run: |
           git config user.name "GitHub Actions"
           git config user.email "actions@github.com"
-          git tag -a "v${{ inputs.version }}" -m "Release v${{ inputs.version }}"
-          git push origin "v${{ inputs.version }}"
+          git tag -a "v${RELEASE_VERSION}" -m "Release v${RELEASE_VERSION}"
+          git push origin "v${RELEASE_VERSION}"
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Create GitHub Release

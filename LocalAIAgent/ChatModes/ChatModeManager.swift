@@ -44,12 +44,16 @@ final class ChatModeManager: ObservableObject {
     private init() {
         // Restore saved preferences
         currentMode = ChatMode(rawValue: savedMode) ?? .local
-        selectedCloudProvider = CloudProvider(rawValue: savedProvider) ?? .openai
+        let restoredProvider = CloudProvider(rawValue: savedProvider) ?? .openai
+        selectedCloudProvider = restoredProvider
 
         // Initialize cloud backends
         chatwebBackend = ChatWebBackend()
         groqBackend = GroqBackend()
         cloudBackend = CloudBackend()
+        // Propagate the restored provider — otherwise cloudBackend keeps its
+        // own default (.openai) while the UI shows the restored one.
+        cloudBackend?.setProvider(restoredProvider)
         p2pBackend = P2PBackend()
         meshBackend = MeshP2PManager.shared
         speculativeBackend = SpeculativeBackend(meshManager: MeshP2PManager.shared)
@@ -270,7 +274,15 @@ final class ChatModeManager: ObservableObject {
 
     /// Stop any ongoing generation
     func stopGeneration() {
-        currentBackend?.stopGeneration()
+        // Stop every backend that can hold generation state — a provider or
+        // mode switch mid-generation would otherwise orphan the old task.
+        cloudBackend?.stopGeneration()
+        chatwebBackend?.stopGeneration()
+        groqBackend?.stopGeneration()
+        localBackend?.stopGeneration()
+        p2pBackend?.stopGeneration()
+        meshBackend?.stopGeneration()
+        speculativeBackend?.stopGeneration()
         isGenerating = false
     }
 

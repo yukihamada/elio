@@ -18,6 +18,9 @@ struct ChatView: View {
     @EnvironmentObject var themeManager: ThemeManager
     @EnvironmentObject var syncManager: SyncManager
     @StateObject private var networkMonitor = NetworkMonitor.shared
+    // Observe the mode manager so the header pill refreshes when the mode changes
+    // (direct ChatModeManager.shared reads do not trigger view updates).
+    @StateObject private var chatModeManager = ChatModeManager.shared
     @State private var inputText = ""
     @State private var isGenerating = false
     @State private var showingConversationList = false
@@ -256,6 +259,20 @@ struct ChatView: View {
 
     private var mainContent: some View {
         ZStack {
+            // Observe empty-background gestures without covering interactive controls.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    handleSecretTap()
+                }
+                .gesture(
+                    DragGesture(minimumDistance: 50)
+                        .onEnded { gesture in
+                            handleSwipeForKonami(gesture: gesture)
+                        }
+                )
+                .allowsHitTesting(!isInputFocused && !showingConversationList && !showingSettings)
+
             VStack(spacing: 0) {
                 // Header
                 headerView
@@ -309,20 +326,6 @@ struct ChatView: View {
                 )
                 .transition(.opacity)
             }
-
-            // Easter egg: Tap detection layer (invisible)
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    handleSecretTap()
-                }
-                .gesture(
-                    DragGesture(minimumDistance: 50)
-                        .onEnded { gesture in
-                            handleSwipeForKonami(gesture: gesture)
-                        }
-                )
-                .allowsHitTesting(!isInputFocused && !showingConversationList && !showingSettings)
 
             // chatweb.ai onboarding card
             if showChatWebOnboarding {
@@ -862,6 +865,10 @@ struct ChatView: View {
         .onReceive(NotificationCenter.default.publisher(for: .voiceConversationTapToSend)) { _ in
             stopVoiceConversationListeningAndSend()
         }
+        // Model switcher requests Settings (e.g. missing API key for a provider)
+        .onReceive(NotificationCenter.default.publisher(for: .showSettingsRequest)) { _ in
+            showingSettings = true
+        }
     }
 
     private func handleAttachmentTap() {
@@ -1169,13 +1176,37 @@ struct ChatView: View {
         return modelName
     }
 
+    /// Label for the header model/mode pill — reflects the active ChatMode, not just chatweb/local.
+    private var headerModelLabel: String {
+        let mode = chatModeManager.currentMode
+        switch mode {
+        case .local:
+            return appState.isModelLoaded
+                ? truncatedModelName
+                : String(localized: "chat_workspace.model.none", defaultValue: "モデル未選択")
+        case .chatweb:
+            return "chatweb.ai"
+        default:
+            return mode.displayName
+        }
+    }
+
+    /// Tint for the header model/mode pill.
+    private var headerModelTint: Color {
+        let mode = chatModeManager.currentMode
+        if mode == .local {
+            return appState.isModelLoaded ? .primary : .secondary
+        }
+        return mode.color
+    }
+
     // MARK: - Header
 
     private var recoveryBannerView: some View {
         HStack(spacing: 8) {
             Image(systemName: "arrow.counterclockwise.circle.fill")
                 .foregroundStyle(.orange)
-            Text("前回の入力を復元しました")
+            Text(String(localized: "chat_workspace.recovery.restored", defaultValue: "前回の入力を復元しました"))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(.primary)
             Spacer()
@@ -1184,6 +1215,7 @@ struct ChatView: View {
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.secondary)
             }
+            .accessibilityLabel(String(localized: "common.close"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -1254,30 +1286,27 @@ struct ChatView: View {
                     .foregroundStyle(.orange)
             }
 
-            // Model/backend switcher button
+            // Model/mode switcher button — shows the active mode and current model
             Button(action: { showingModelSwitcher = true }) {
                 HStack(spacing: 5) {
-                    if ChatModeManager.shared.isChatWebMode {
-                        Image(systemName: "cloud.fill")
-                            .font(.system(size: 10, weight: .semibold))
-                        Text("chatweb.ai")
-                            .font(.system(size: 12, weight: .semibold))
-                    } else if appState.isModelLoaded {
+                    let mode = chatModeManager.currentMode
+                    if mode == .local && appState.isModelLoaded {
                         Circle()
                             .fill(.green)
                             .frame(width: 6, height: 6)
-                        Text(truncatedModelName)
-                            .font(.system(size: 12, weight: .semibold))
+                            .accessibilityHidden(true)
                     } else {
-                        Image(systemName: "arrow.down.circle")
+                        Image(systemName: mode.icon)
                             .font(.system(size: 10, weight: .semibold))
-                        Text("モデル未選択")
-                            .font(.system(size: 12, weight: .semibold))
                     }
+                    Text(headerModelLabel)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
                     Image(systemName: "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
+                        .accessibilityHidden(true)
                 }
-                .foregroundStyle(ChatModeManager.shared.isChatWebMode ? .indigo : appState.isModelLoaded ? .primary : .secondary)
+                .foregroundStyle(headerModelTint)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(
@@ -1289,6 +1318,9 @@ struct ChatView: View {
                         .stroke(Color.subtleSeparator, lineWidth: 0.5)
                 )
             }
+            .accessibilityLabel(String(localized: "chat_workspace.model.switcher.label", defaultValue: "モデルとモードの切り替え"))
+            .accessibilityValue(headerModelLabel)
+            .accessibilityHint(String(localized: "chat_workspace.model.switcher.hint", defaultValue: "利用するAIモデルと接続モードを選択します"))
             #if targetEnvironment(macCatalyst)
             .buttonStyle(.plain)
             #endif
@@ -1303,14 +1335,14 @@ struct ChatView: View {
                     .foregroundStyle(.red)
             }
 
-            if ChatModeManager.shared.currentMode.requiresAPIKey && !hasRequiredAPIKey() {
+            if chatModeManager.currentMode.requiresAPIKey && !hasRequiredAPIKey() {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 14))
                     .foregroundStyle(.orange)
             }
 
             // Credit balance indicator (only in cloud/ChatWeb mode)
-            if ChatModeManager.shared.isChatWebMode && syncManager.creditsRemaining > 0 {
+            if chatModeManager.isChatWebMode && syncManager.creditsRemaining > 0 {
                 HStack(spacing: 4) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 10, weight: .semibold))
@@ -1381,12 +1413,14 @@ struct ChatView: View {
             Button(action: { showingSettings = true }) {
                 Label(String(localized: "Settings"), systemImage: "gear")
             }
+            .accessibilityIdentifier("chatSettings")
         } label: {
             Image(systemName: "ellipsis.circle")
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(.secondary)
                 .frame(width: 28, height: 28)
         }
+        .accessibilityIdentifier("chatOverflowMenu")
     }
 
     // MARK: - Skeleton Loading View
@@ -1494,7 +1528,7 @@ struct ChatView: View {
                                 .animation(.none, value: displayedResponse)
                         } else {
                             TypingIndicatorRow(
-                                statusText: ChatModeManager.shared.isChatWebMode
+                                statusText: chatModeManager.isChatWebMode
                                     ? String(localized: "chatweb.processing", defaultValue: "chatweb.ai で処理中...")
                                     : nil
                             )
@@ -1545,17 +1579,96 @@ struct ChatView: View {
         VStack(spacing: 24) {
             Spacer()
 
-            if appState.isLoading || !appState.isModelLoaded {
+            let mode = chatModeManager.currentMode
+            if mode == .local && appState.isLoading {
                 // Loading state - animated and engaging
                 ModelLoadingView(progress: appState.loadingProgress, isLoading: appState.isLoading)
+            } else if mode == .local && !appState.isModelLoaded {
+                // Local mode without a model — guide to model selection
+                noModelEmptyState
             } else {
                 // Ready state - welcoming and inviting
                 ReadyWelcomeView()
+                emptyStateSuggestions
             }
 
             Spacer()
         }
         .padding(.horizontal, 20)
+    }
+
+    /// Empty state shown when Local mode is active but no model is loaded.
+    /// Offers direct actions instead of a dead end.
+    private var noModelEmptyState: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "cpu")
+                .font(.system(size: 40))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+
+            Text(String(localized: "chat_workspace.empty.no_model.title", defaultValue: "モデルが読み込まれていません"))
+                .font(.system(size: 18, weight: .semibold))
+                .multilineTextAlignment(.center)
+
+            Text(String(localized: "chat_workspace.empty.no_model.subtitle", defaultValue: "ダウンロード済みモデルを選ぶか、chatweb.ai クラウドですぐに始められます"))
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 10) {
+                Button(action: { showingModelSwitcher = true }) {
+                    Text(String(localized: "chat_workspace.empty.no_model.choose", defaultValue: "モデルを選択"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.accentColor)
+                        .foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .accessibilityHint(String(localized: "chat_workspace.empty.no_model.choose.hint", defaultValue: "モデル切り替え画面を開きます"))
+
+                Button(action: { showingSettings = true }) {
+                    Text(String(localized: "chat.go.to.settings"))
+                        .font(.system(size: 15, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.primary.opacity(0.08))
+                        .foregroundStyle(.primary)
+                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                }
+            }
+            .frame(maxWidth: 280)
+        }
+    }
+
+    /// Suggestion prompts shown under the welcome message to make the empty state useful.
+    /// Tapping a chip fills the composer with a short instruction prompt the user can edit and send.
+    private var emptyStateSuggestions: some View {
+        VStack(spacing: 8) {
+            SuggestionChip(
+                text: String(localized: "chat_workspace.suggestion.summarize", defaultValue: "文章を要約して"),
+                icon: "doc.text.magnifyingglass"
+            ) {
+                inputText = String(localized: "chat_workspace.suggestion.summarize.prompt", defaultValue: "次の文章を要約してください。\n\n")
+                isInputFocused = true
+            }
+            SuggestionChip(
+                text: String(localized: "chat_workspace.suggestion.translate", defaultValue: "日本語を英語に翻訳して"),
+                icon: "character.bubble"
+            ) {
+                inputText = String(localized: "chat_workspace.suggestion.translate.prompt", defaultValue: "次の日本語を英語に翻訳してください。\n\n")
+                isInputFocused = true
+            }
+            SuggestionChip(
+                text: String(localized: "chat_workspace.suggestion.idea", defaultValue: "アイデアを3つ出して"),
+                icon: "lightbulb"
+            ) {
+                inputText = String(localized: "chat_workspace.suggestion.idea.prompt", defaultValue: "次のテーマについてアイデアを3つ出してください。\n\n")
+                isInputFocused = true
+            }
+        }
+        .frame(maxWidth: 420)
+        .padding(.top, 8)
     }
 
     // MARK: - Input Bar
@@ -1811,6 +1924,7 @@ struct ChatView: View {
                             #endif
                     }
                     .disabled(isGenerating)
+                    .accessibilityLabel(String(localized: "chat_workspace.composer.attach", defaultValue: "添付"))
                 }
 
                 if isVoiceRecording {
@@ -1913,6 +2027,7 @@ struct ChatView: View {
                                     .font(.system(size: 18))
                                     .foregroundStyle(.secondary)
                             }
+                            .accessibilityLabel(String(localized: "chat_workspace.composer.mic", defaultValue: "音声入力"))
                             .disabled(isGenerating || speechManager.isTranscribing)
                         }
                         .padding(.horizontal, 16)
@@ -1966,6 +2081,7 @@ struct ChatView: View {
                                 .symbolRenderingMode(.hierarchical)
                         }
                         .frame(width: 36, height: 36)
+                        .accessibilityLabel(String(localized: "chat_workspace.composer.voice_mode", defaultValue: "音声会話モード"))
                         .disabled(!appState.isModelLoaded && !AppState.isScreenshotMode)
                     } else {
                         // Send button (when has text or attachments)
@@ -1997,14 +2113,18 @@ struct ChatView: View {
                             .frame(width: 36, height: 36)
                             .background(
                                 canSend || (isGenerating && canSendText)
-                                    ? LinearGradient(colors: [.blue, .blue.opacity(0.85)], startPoint: .top, endPoint: .bottom)
+                                    ? Color.accentColor
                                     : isGenerating
-                                        ? LinearGradient(colors: [.red, .red.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                                        : LinearGradient(colors: [.gray.opacity(0.4), .gray.opacity(0.3)], startPoint: .top, endPoint: .bottom)
+                                        ? Color.red
+                                        : Color(.systemGray4)
                             )
                             .clipShape(Circle())
-                            .shadow(color: canSend ? .blue.opacity(0.3) : .clear, radius: 6, y: 2)
                         }
+                        .accessibilityLabel(
+                            isGenerating
+                                ? String(localized: "chat_workspace.composer.stop", defaultValue: "生成を停止")
+                                : String(localized: "chat_workspace.composer.send", defaultValue: "送信")
+                        )
                         .buttonStyle(.plain)
                         .disabled(!canSend && !isGenerating)
                     }
@@ -3249,6 +3369,8 @@ struct VoiceConversationOverlay: View {
 // Notification for tap-to-send in voice conversation
 extension Notification.Name {
     static let voiceConversationTapToSend = Notification.Name("voiceConversationTapToSend")
+    /// Posted by the model switcher when the user needs to open Settings (e.g. to add an API key).
+    static let showSettingsRequest = Notification.Name("showSettingsRequest")
 }
 
 // MARK: - Voice Waveform View
@@ -4113,7 +4235,7 @@ struct ReadyWelcomeView: View {
 
             #if targetEnvironment(macCatalyst)
             // Mac: hint for Enter key
-            Text("Enter で送信 · Shift+Enter で改行")
+            Text(String(localized: "chat_workspace.mac.enter_hint", defaultValue: "Enter で送信 · Shift+Enter で改行"))
                 .font(.system(size: 12))
                 .foregroundStyle(.tertiary)
                 .padding(.top, 8)

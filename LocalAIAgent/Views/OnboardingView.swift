@@ -42,17 +42,14 @@ struct OnboardingView: View {
         ProcessInfo.processInfo.arguments.contains("-SkipDownload")
     }
 
-    // Models to download: ElioChat v3 (text) and Qwen3-VL 2B (vision)
+    // Start with the conservative GGUF recommendation for this device.
     // In test mode, use smallest model (qwen3-0.6b) for faster testing
     private var textModel: ModelLoader.ModelInfo? {
         if isTestMode {
             // Use smallest model for testing
             return modelLoader.availableModels.first { $0.id == "qwen3-0.6b" }
         }
-        // Prefer Qwen3.5 2B > Futa 2B v1 > ElioChat v3 as fallback
-        return modelLoader.availableModels.first { $0.id == "qwen3.5-2b" }
-            ?? modelLoader.availableModels.first { $0.id == "futa-2b-v1" }
-            ?? modelLoader.availableModels.first { $0.id == "eliochat-1.7b-v3" }
+        return modelLoader.getRecommendedTextModel(for: modelLoader.deviceTier)
     }
 
     private var visionModel: ModelLoader.ModelInfo? {

@@ -28,7 +28,10 @@
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
       shouldUseLaunchSchemeArgsEnv = "YES">
-      <TestPlans>
+       <TestPlans>
+          <TestPlanReference
+             reference = "container:ModelHubUI.xctestplan">
+          </TestPlanReference>
          <TestPlanReference
             reference = "container:UnitTests.xctestplan"
             default = "YES">
