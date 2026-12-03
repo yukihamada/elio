@@ -50,7 +50,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-spm-
 
-      - name: Run Unit Tests
+      - name: Fetch llama.xcframework
         run: |
           # Fetch the CI-only llama.xcframework (includes the iOS Simulator
           # slice). The upstream ggml-org build lacks the simulator slice, which
@@ -64,6 +64,24 @@ jobs:
             rm -f /tmp/llama.xcframework.zip
           fi
 
+      - name: Resolve packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project ElioChat.xcodeproj \
+            -scheme ElioChat
+
+      - name: Build
+        run: |
+          xcodebuild build \
+            -project ElioChat.xcodeproj \
+            -scheme ElioChat \
+            -destination 'generic/platform=iOS' \
+            -configuration Debug \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Run Unit Tests
+        run: |
           # Pick an available iPhone simulator by UDID (robust to platform/Xcode
           # version differences; a fixed device name can be unavailable).
           SIMULATOR=$(xcrun simctl list devices available | grep "iPhone" | head -1 | grep -oE '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -1)
