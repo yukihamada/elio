@@ -1340,6 +1340,26 @@ final class ModelLoader: ObservableObject {
         return visionModels.min(by: { $0.sizeBytes < $1.sizeBytes })
     }
 
+    /// Conservative starting point, not a guarantee of measured runtime compatibility.
+    func getRecommendedTextModel(for deviceTier: DeviceTier) -> ModelInfo? {
+        let modelId: String
+        switch deviceTier {
+        case .low: modelId = "qwen3-0.6b"
+        case .medium: modelId = "qwen3-1.7b"
+        case .high, .ultra: modelId = "qwen3-4b"
+        }
+        return getModelInfo(modelId)
+    }
+
+    /// Keep catalog order stable, with the conservative starting model first.
+    func getModels(in category: ModelCategory, for deviceTier: DeviceTier) -> [ModelInfo] {
+        let recommendedId = getRecommendedTextModel(for: deviceTier)?.id
+        let models = availableModels.filter {
+            $0.category == category && !$0.isTooHeavy(for: deviceTier)
+        }
+        return models.filter { $0.id == recommendedId } + models.filter { $0.id != recommendedId }
+    }
+
     /// Get all models suitable for a specific device tier
     func getModelsForDeviceTier(_ deviceTier: DeviceTier) -> [ModelInfo] {
         availableModels.filter { !$0.isTooHeavy(for: deviceTier) }

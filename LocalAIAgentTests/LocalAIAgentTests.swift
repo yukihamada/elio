@@ -37,8 +37,26 @@ final class LocalAIAgentTests: XCTestCase {
     func testModelInfoHasValidDownloadURL() throws {
         let modelLoader = ModelLoader()
         for model in modelLoader.availableModels {
-            XCTAssertTrue(model.downloadURL.hasPrefix("https://"), "Model \(model.id) should have HTTPS URL")
-            XCTAssertNotNil(URL(string: model.downloadURL), "Model \(model.id) should have valid URL")
+            if model.isMLX {
+                // MLX models are downloaded from the HuggingFace hub via mlxHubId ("org/repo"),
+                // so downloadURL is intentionally empty.
+                XCTAssertTrue(model.downloadURL.isEmpty, "MLX model \(model.id) should not use a direct downloadURL")
+                guard let hubId = model.mlxHubId else {
+                    XCTFail("MLX model \(model.id) must have a non-nil mlxHubId")
+                    continue
+                }
+                let parts = hubId.split(separator: "/", omittingEmptySubsequences: true)
+                XCTAssertEqual(parts.count, 2, "MLX model \(model.id) hubId should be in 'org/repo' form: \(hubId)")
+                XCTAssertFalse(parts.first?.isEmpty ?? true, "MLX model \(model.id) hubId org should be non-empty")
+                XCTAssertFalse(parts.last?.isEmpty ?? true, "MLX model \(model.id) hubId repo should be non-empty")
+            } else {
+                XCTAssertFalse(model.downloadURL.isEmpty, "GGUF model \(model.id) should have a non-empty downloadURL")
+                XCTAssertTrue(model.downloadURL.hasPrefix("https://"), "Model \(model.id) should have HTTPS URL")
+                guard let url = URL(string: model.downloadURL), let host = url.host, !host.isEmpty else {
+                    XCTFail("Model \(model.id) should have valid URL with host")
+                    continue
+                }
+            }
         }
     }
 

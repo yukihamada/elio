@@ -1,3 +1,66 @@
+# ElioChat modern model hub — 2026-10-16
+
+## 残件（2026-10-16）
+- [ ] TestFlight＋App Store提出／承認後一般公開（本人承認済み）：共有Mac用Actions runnerが0件のため配布停止。信頼済みコード専用runnerの設定承認・準備、Xcode 16.2指定と署名二重経路の修正、候補確定・必須検証後にpush→Actionsで実行する。private判定記録：`.build/release/1.2.43/20261016-preflight.{json,md}`。
+- [ ] ローカルモデルの未検証範囲：ダウンロード／読み込み／削除失敗時のエラー表示のUIテスト、MLX確認画面の操作、モデル本体取得・実推論・端末別の実メモリ使用量。今回のUI検証はGGUFダウンロード確認の表示と取消のみで、取得の承諾・通信は行っていない。
+- [ ] 配布構成を修正・検証する：ASC最新番号を配布直前に再照合しBuild 59以上へ更新（既報の最新は58、projectは57）。workflowの証明書直接導入とFastfile releaseのmatchを一本化する。正式runnerと署名付きアーカイブは未確認。
+- [ ] 実機UI確認：設定→モデル選択、同意の承諾／取消、プロバイダ切替、オフラインエラー、クラウド→ローカルの読み込み、生成停止、日英表示・VoiceOver。
+- [ ] 実キーによるモデル一覧取得・推論のライブ検証（現セッションでは行わない）。
+- 制約: 実キー通信・課金・コミット・push・公開・大容量依存の取得は行わない。
+
+## 統合仕上げ・実施記録（2026-10-16）
+- 配布workflow安全性修正：skip_testsを除去してテスト成功を必須化。versionの三要素数値検証と環境変数受渡しに変更し、run内のGitHub expression直接展開を除去。ASC秘密をargvでなく環境変数から読み、生成ファイルの権限を0600に限定。
+- 上記のオフライン回帰：`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts -p test_release_workflow.py -v` **6 passed**。実workflowから抽出したversion更新と架空キー生成を一時ディレクトリで実行し、不正入力時に原本不変・全version置換・秘密非出力・0600を検証。YAML parse、`ruby -c fastlane/Fastfile`、`git diff --check`成功。actionlintは未導入で未実施。今回Swiftコードは変更せず、Xcodeテスト再実行・署名・uploadは未実施。Xcode 16.2指定・共有Mac runner・署名二重経路の阻害要因は未解消。先のpreflightのpatch digestは変更前の履歴であり、現在候補を表さない。
+- ローカルモデル対応後の最新検証：UnitTests **245 passed / 0 failed / 0 skipped**、ModelHubUI **4 passed / 0 failed / 0 skipped**。iPhone 17 Pro / iOS 26.5 Simulator。両結果の`xcrun xcresulttool get test-results summary`を再読取確認。
+  - 単体証拠：`/var/folders/5h/3zhkzzk12_1g06p6w2vxc45r0000gn/T/sente/elio-simulator-20261016-1238/Logs/Test/Test-ElioChat-2026.10.16_23-38-51-+0900.xcresult`
+  - UI証拠：同ディレクトリの`Test-ElioChat-2026.10.16_23-39-26-+0900.xcresult`。
+  - コマンドは下記と同一（UnitTests / ModelHubUI）。追加単体2件はtier別GGUF候補・重量フィルタ・候補集合を検証。追加日英UI2件は設定の推奨表示→ダウンロード確認→取消→再表示→取消を検証。実ダウンロード・実推論成功を意味しない。
+- 端末別初期候補を共通化：low=Qwen3 0.6B、medium=1.7B、high/ultra=4B（GGUF）。初回選択と設定一覧へ接続し、recommendedカテゴリも重量フィルタを適用。実測互換性の保証ではなく暫定候補。
+- 設定に容量・通信・モデル切替の扱いを伝える日英確認画面と操作失敗表示を追加。MLXは「必要時に取得」と表示し読み込み前にも確認する。生成中・読み込み中の操作を抑止。説明文はシステム言語設定も含め日英選択する。
+- 最新の静的確認：`git diff --check`、日英stringsとproject.pbxprojの`plutil -lint`成功。ビルドにはBuiltinMemoStore.swift:22、AppState.swift:422のactor isolation、DeveloperThanksView.swift:286の非推奨API、同:356の未使用値の警告が残る。UI実行にはDebuggerVersionStoreの診断ログがあるがテスト結果は全件Passed。
+- コミット・push・公開・実キー通信・モデル重み取得は未実施。配布設定と実機確認の残件は継続。
+- 前回検証：ModelHubUI 2 passed / 0 failed / 0 skipped、UnitTests 243 passed / 0 failed / 0 skipped。iPhone 17 Pro / iOS 26.5 Simulator。`xcrun xcresulttool get test-results summary`で件数とPassedを再読取確認（以下の旧結果パスは今回存在未確認）。
+  - UI証拠：`/var/folders/5h/3zhkzzk12_1g06p6w2vxc45r0000gn/T/sente/elio-simulator-20261016-1238/Logs/Test/Test-ElioChat-2026.10.16_15-46-04-+0900.xcresult`
+  - 単体証拠：同ディレクトリの`Test-ElioChat-2026.10.16_15-47-03-+0900.xcresult`。
+  - コマンド：`xcodebuild test -project ElioChat.xcodeproj -scheme ElioChat -testPlan <ModelHubUI|UnitTests> -destination 'platform=iOS Simulator,id=89DED197-9261-45C1-94E3-5948A35A25DA' -derivedDataPath /var/folders/5h/3zhkzzk12_1g06p6w2vxc45r0000gn/T/sente/elio-simulator-20261016-1238 -disableAutomaticPackageResolution -skipPackageUpdates -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO -quiet`
+- UI失敗の訂正：直前の失敗は画面未表示ではなくOpenAIラベルの不一致。CloudProvider.displayNameを実サービス名に修正し、古いモデル名・件数の表示を除去。名称の単体テストを追加。日英UIで画面表示・OpenAI行・閉じる・元ボタンの操作可能状態を検証。実キー通信や同意承諾は未実施。
+- 今回の差分確認：`git diff --check`、`ruby -c fastlane/Fastfile`、project.pbxprojと日英stringsの`plutil -lint`は成功。ビルドはBuiltinMemoStore.swift:22のactor isolation警告を出力（Swift 6モードではエラーとなる旨）。警告ゼロではない。
+- 配布構成の読み取り調査：appstore.yml:128-136で証明書を直接導入し、Fastfile:221でさらにmatchを実行する二重経路。Fastfile:250-255の手動exportとprojectの自動署名も要整理。Build番号増分処理なし。今回は配布設定の変更・署名付きarchive・外部への送信は未実施。
+- BitNetの確認：現行projectのリンク対象にBitNetなし、Bridging Header:11-16のimportもコメントアウト。現行ターゲットの直接依存ではないため、BitNet LFS不足を解消するための大容量取得は実施しない。クリーンCI checkout全体への影響は未確認。
+- 後続のシミュレーター単体テストは242 passed / 0 failed（Test-ElioChat-2026.10.16_15-23-19-+0900.xcresult）。先行の依存不足による停止記録とは区別する。
+- ModelHubUI.xctestplanと日英のモデル切替UIテストを追加。初回は2 failed / 0 passed（Test-ElioChat-2026.10.16_15-31-42-+0900.xcresult）：ヘッダーのボタンは存在するが、タップ後に切替画面が現れない。
+- 実機iPhone 16 Proは開発用ディスクイメージのマウント失敗でテスト未開始。
+- CIのtest失敗握り潰しとASCキー検証の秘密辞書出力を除去。Fastfile betaのASC鍵を環境変数優先に変更。差分・Ruby構文・YAML parseを検証済み。コミット・push・公開未実施。
+- シミュレーター実行（本人依頼）：iOS 26.5 / iPhone 17 Pro（89DED197-9261-45C1-94E3-5948A35A25DA）をsimctl boot＋bootstatusで起動確認し、Simulator.appを開いた。
+- `xcodebuild test -project ElioChat.xcodeproj -scheme ElioChat -destination 'platform=iOS Simulator,id=89DED197-9261-45C1-94E3-5948A35A25DA' -disableAutomaticPackageResolution -skipPackageUpdates`（専用derivedDataPath/resultBundlePath、CODE_SIGNING_ALLOWED=NO）を実行。パッケージ解決で `local binary target 'llama-cpp' ... Frameworks/llama.xcframework ... does not contain a binary artifact` により停止。アプリのインストール・起動とテストケース実行には未到達。依存パッケージはキャッシュからcheckoutされたが、不足するバイナリの取得やダミー置換はしていない。
+- SettingsView: API接続セクションを日英化、キー未登録でもオフラインのモデル選択を可能にし、選択IDをStateへ反映。選択とプロバイダ有効化は別操作と明記。
+- APIキー入力をSecureFieldに変更。保存／削除の例外を表示、削除は確認ダイアログ経由。保存・閉じる・スワイプでのdismiss時に入力を消去。キーの取得・通信は実施していない。
+- CloudAIConsent: chatwebの従来同意と外部プロバイダ別同意を分離。同意画面ではOpenAIを実名表示。外部同意でchatwebModeEnabledを書き換えない。
+- ModelSwitcherView: エラー表示内のState参照のshadowingを修正。オフライン時はプロバイダを書き換える前に停止。ローカル読み込み前にlocalモードへ変更（AppState.loadModelが非local時に読み込みをスキップするため）。
+- ChatWorkspaceSwitcherTestsをXcodeテストターゲットに登録。UserDefaultsをテストごとの専用suiteへ隔離し、自己比較テストと実キーチェーン依存テストを除去。
+- オフライン同意テスト：担当エージェントによる本番helper切り出しハーネスで8件成功。依存値型を切り出した限定検証であり、アプリターゲット全体のXcode test成功を意味しない。
+- 最終構文検証：`xcrun swiftc -parse`でSettingsView / ModelSwitcherView / CloudAIConsentView / ChatView / ModelSelectorView / CloudBackend / ChatModeManager / ChatWorkspaceSwitcherTests / ModelCatalogTests / BackendTestsの10ファイル成功。構文のみで型検査・リンク・UI動作は未確認。
+- `plutil -lint`：project.pbxprojおよび日英Localizable.strings成功。4機能prefix（connection_settings / cloud_provider_consent / chat_workspace / model_hub）計85キーの日英集合と書式指定子の一致、common.closeの存在を検証成功。
+- `git diff --check`成功。README.md:634の標準テストコマンドを確認。先行ビルドの依存不足をFrameworksの実ファイル一覧でも再確認し、無条件のビルド再試行・依存ダウンロードは行っていない。
+
+## 先行実施記録 (Chat UI 担当分・同意仕様とテストは上記で更新)
+1. [x] lessons.md / todo.md / 既存コード実読 (ChatView, ModelSwitcherView, ChatMode.swift, ModelLoader, strings)
+2. [x] ヘッダーのモデルピルをモダン化 (モードアイコン+名称、全モード対応、アクセシビリティ、chat_workspace.* キー化) + ChatView が chatModeManager を @StateObject で観測するよう修正
+3. [x] ModelSwitcherView を全モード+クラウドプロバイダ対応に拡張: モード行 (local/chatweb/P2P)、CloudProvider 行 (設定済み=現在モデルID表示+タップで ModelSelectorView、未設定=設定誘導)、chatweb/genius 切替時は cloudAIConsentGiven が無ければ既存 CloudAIConsentView を表示 (同意後のみ chatwebModeEnabled=true)、setMode 失敗を可視エラー表示、生成中は切替無効
+4. [x] 空状態を有用化 (モード対応の説明・CTA・サジェスチョン、既存 ReadyWelcomeView パターン踏襲)
+5. [x] コンポーザー整理 (送信ボタンのグラデーション撤去、アクセシビリティラベル追加)
+6. [x] Localizable.strings (ja/en) へ chat_workspace.* を追記 (36キー)
+7. [x] 検証: plutil OK、swiftc -parse OK、使用キーと定義キーの一致確認済み。ChatWorkspaceSwitcherTests 追加 (プロバイダ/キー写像・永続化キー・同意ゲート・モード一覧)。フル xcodebuild は llama.xcframework 不在 (sparse checkout) のため不可 — 制限として記録
+
+## 先行実施記録 (Model selector / catalog 担当分)
+1. [x] lessons.md / 既存コード実読 (ModelSelectorView, ChatMode.swift CloudProvider, SettingsView 呼出し, CloudBackend の selected_model_* 永続化, KeychainManager, RemoteMCPServer の NoRedirect/上限パターン)
+2. [x] ModelSelectorView.swift を全面刷新: ハードコード価格・誇大説明を撤廃し、バンドル fallback (IDのみ・「未確認」バッジ) + 明示アクションのライブ取得 + 検索 + カスタムモデルID入力
+3. [x] ModelCatalogFetcher (同一ファイル内 helper, pbx 登録回避): https-only / ephemeral / NoRedirect / 15s timeout / 1MB 上限 / 429 自動再試行なし / キーは Keychain 実行時参照のみ・ログ不出力 / list API のみ (推論なし)
+4. [x] model_hub.* ローカライズ (ja/en 各21キー) — 他言語は未追記 (fallback で en)
+5. [x] ModelCatalogTests.swift 新規 (fixture パース10ケース、ネットワーク不使用) + pbxproj 登録 (plutil OK)
+6. [x] 検証: swiftc -parse OK (両ファイル)、パースロジックのスタンドアロン実行 ALL PASS、plutil OK。フル xcodebuild は llama.xcframework 実体不在のため不可 — 制限として記録。残: 実機/シミュレータでの xcodebuild test、ライブ取得の実キー検証 (開発中は実キー不使用のため未実施)
+7. [x] レビュー指摘対応 (第2ラウンド): 8MB上限化、Anthropic limit=1000 / Google pageSize=1000 + 単一ページ・truncated開示 (has_more/nextPageToken)、Google generateContent フィルタ、OpenAI 非チャット系ID除外 (embed/audio/image/realtime等)、live空結果で bundled 復活させない (liveEntries: Optional)、選択ID保持・dedup (mergedEntries 純粋関数化)、価格パースで負/非有限/異常値拒否、価格表示を NumberFormatter currency + model_hub.price.input/output テンプレート化 ($ ハードコード撤廃)。テストはミラーでなくプロダクション関数を verbatim 抽出して swift test 実行 (10/10 PASS)。pbxproj 追加変更なし
+
 # Pure Swift + Metal LLM Inference Engine
 
 ## 概要

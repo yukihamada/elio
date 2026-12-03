@@ -1,5 +1,10 @@
 # Lessons Learned — elio
 
+## CI draft (2026-10-17)
+- **YAML 1.1 parses unquoted `on:` as boolean True** — PyYAML safe_load maps the trigger key to `True`; BaseLoader preserves `"on"` as a string. Tests using both loaders must account for this difference.
+- **"No forbidden word" tests must strip comments and step names** — a draft workflow whose comments say "no upload" will fail a naive `assertNotIn("upload", raw)`. Scan only executable lines, and keep forbidden words out of step `name:` fields too.
+- **apply_patch CLI is not installed on this Mac** — use the edit/write tools instead; do not burn a retry on `apply_patch <<PATCH`.
+
 ## Architecture
 - **LocalBackend has no .shared singleton** — access via `ChatModeManager.shared.localBackend` or use `ChatModeManager.shared.isModeAvailable(.local)`. MeshTopologyView had a crash from `LocalBackend.shared` (2024-02).
 - **P2P backend must be configured BEFORE `isModelLoaded = true`** — `onChange` triggers `macStartupSetup()` which calls `PrivateServerManager.start()`. If backend isn't set, server start always fails silently.
@@ -14,6 +19,7 @@
 - **`Frameworks/{onnxruntime,sherpa-onnx}.xcframework` Info.plist/Headers can go missing in the working tree** while remaining tracked in git → build fails with "no Info.plist found". Restore with `git checkout -- Frameworks/onnxruntime.xcframework Frameworks/sherpa-onnx.xcframework` (the `.a` libs are git-LFS). The `llama.xcframework` is a symlink to `~/workspace/local-multi-agent/...`.
 
 ## Build & Xcode
+- **UIテストの失敗位置を区別する** — 2026-10-16、モデル切替シートのnavigationBar待ちは成功したが、OpenAI行照合はdisplayNameが"Cloud AI"のため失敗した。画面が開かないという旧仮説を継続せず、実表示とクエリを照合する。実サービス名へ修正後、日英UI 2/2成功。dismiss後は元のボタンの存在だけでなくシート消失とisHittableも確認する。
 - **"Missing package product" in Xcode UI can be phantom** — CLI `xcodebuild` may succeed even when Xcode shows errors. Fix: quit Xcode, `rm -rf ~/Library/Developer/Xcode/DerivedData/ElioChat-*`, reopen.
 - **SPM cache corruption** — Also delete `~/Library/Caches/org.swift.swiftpm` and the `xcuserdata` folder when packages refuse to resolve.
 - **PIF GUID errors** — Usually DerivedData corruption, not actual project file issues. Nuclear clear of DerivedData + SPM caches resolves it.

@@ -1,0 +1,13 @@
+{
+  "configurations": [
+    {"id": "C6D85ED1-ED8F-440D-BB60-79DA319059DE", "name": "Model Hub UI", "options": {}}
+  ],
+  "defaultOptions": {},
+  "testTargets": [
+    {
+      "target": {"containerPath": "container:ElioChat.xcodeproj", "identifier": "UITEST008", "name": "LocalAIAgentUITests"},
+      "selectedTests": ["LocalAIAgentUITests/testModelSwitcherEnglish()", "LocalAIAgentUITests/testModelSwitcherJapanese()", "LocalAIAgentUITests/testLocalModelDownloadConfirmationEnglish()", "LocalAIAgentUITests/testLocalModelDownloadConfirmationJapanese()"]
+    }
+  ],
+  "version": 1
+}

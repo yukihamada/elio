@@ -30,14 +30,37 @@ final class ModelLoaderTests: XCTestCase {
 
     func testAllModelsHaveValidDownloadURL() throws {
         for model in modelLoader.availableModels {
-            XCTAssertTrue(
-                model.downloadURL.hasPrefix("https://"),
-                "Model \(model.id) should have HTTPS URL"
-            )
-            XCTAssertNotNil(
-                URL(string: model.downloadURL),
-                "Model \(model.id) should have valid URL"
-            )
+            if model.isMLX {
+                // MLX models are fetched from the HuggingFace hub via mlxHubId ("org/repo"),
+                // so downloadURL is intentionally empty.
+                XCTAssertTrue(
+                    model.downloadURL.isEmpty,
+                    "MLX model \(model.id) should not use a direct downloadURL"
+                )
+                guard let hubId = model.mlxHubId else {
+                    XCTFail("MLX model \(model.id) must have a non-nil mlxHubId")
+                    continue
+                }
+                let parts = hubId.split(separator: "/", omittingEmptySubsequences: true)
+                XCTAssertEqual(
+                    parts.count, 2,
+                    "MLX model \(model.id) hubId should be in 'org/repo' form: \(hubId)"
+                )
+            } else {
+                XCTAssertFalse(
+                    model.downloadURL.isEmpty,
+                    "GGUF model \(model.id) should have a non-empty downloadURL"
+                )
+                XCTAssertTrue(
+                    model.downloadURL.hasPrefix("https://"),
+                    "Model \(model.id) should have HTTPS URL"
+                )
+                guard let url = URL(string: model.downloadURL),
+                      let host = url.host, !host.isEmpty else {
+                    XCTFail("Model \(model.id) should have valid URL with host")
+                    continue
+                }
+            }
         }
     }
 
@@ -80,6 +103,29 @@ final class ModelLoaderTests: XCTestCase {
     }
 
     // MARK: - Device Tier Tests
+
+    func testConservativeTextRecommendations() throws {
+        let cases: [(DeviceTier, String)] = [(.low, "qwen3-0.6b"), (.medium, "qwen3-1.7b"), (.high, "qwen3-4b"), (.ultra, "qwen3-4b")]
+        for (tier, id) in cases {
+            let model = try XCTUnwrap(modelLoader.getRecommendedTextModel(for: tier))
+            XCTAssertEqual(model.id, id)
+            XCTAssertFalse(model.isMLX)
+            XCTAssertFalse(model.isTooHeavy(for: tier))
+            XCTAssertEqual(URL(string: model.downloadURL)?.pathExtension, "gguf")
+            XCTAssertEqual(modelLoader.getModels(in: .recommended, for: tier).first?.id, id)
+        }
+    }
+
+    func testCategoryListsExcludeHeavyModelsAndPreserveAlternatives() {
+        for tier in [DeviceTier.low, .medium, .high, .ultra] {
+            for category in ModelCategory.allCases {
+                let models = modelLoader.getModels(in: category, for: tier)
+                XCTAssertTrue(models.allSatisfy { $0.category == category && !$0.isTooHeavy(for: tier) })
+                let expected = modelLoader.availableModels.filter { $0.category == category && !$0.isTooHeavy(for: tier) }
+                XCTAssertEqual(Set(models.map(\.id)), Set(expected.map(\.id)))
+            }
+        }
+    }
 
     func testDeviceTierHasDisplayName() throws {
         let tier = DeviceTier.current
